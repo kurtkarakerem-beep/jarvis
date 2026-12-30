@@ -1,9 +1,9 @@
 """Kim yaptı, neyle yapıldı, neden yapıldı. Hakkında penceresi, sözlü açıklama ve sertifikalar buradan okur."""
 from __future__ import annotations
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 REPO = "kurtkarakerem-beep/jarvis"            # GitHub'daki yer: "hesap/depo". Boşken güncelleme aranmaz.
-DATE = "30.12.2026"
+DATE = "31.12.2026"
 MAKERS = ("Kerem Kurtkara", "Bora Çarkçı")
 
 ABOUT = (

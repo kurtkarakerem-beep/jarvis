@@ -471,6 +471,7 @@ WHY = {"NSMicrophoneUsageDescription": "Jarvis seni duymak için mikrofonu kulla
 
 def make_app(root: Path, app: Path = APP) -> Path:
     """Jarvis.app: çift tıklanınca Jarvis'i açar, izinleri Mac'e doğru adla sordurur."""
+    from .about import VERSION
     inside = app / "Contents"
     (inside / "MacOS").mkdir(parents=True, exist_ok=True)
     (inside / "Resources").mkdir(exist_ok=True)
@@ -483,7 +484,7 @@ def make_app(root: Path, app: Path = APP) -> Path:
         print("Simge yapılamadı:", type(e).__name__)
     (inside / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleName": "Jarvis", "CFBundleDisplayName": "Jarvis", "CFBundleIdentifier": "tr.jarvis.masaustu", "CFBundleExecutable": "Jarvis",
-        "CFBundleIconFile": "jarvis", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "1.0.0", "NSHighResolutionCapable": True, **WHY}))
+        "CFBundleIconFile": "jarvis", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": VERSION, "NSHighResolutionCapable": True, **WHY}))
     quote = lambda path: "'" + str(path).replace("'", "'\\''") + "'"
     from .store import DATA
     start = inside / "MacOS" / "Jarvis"
