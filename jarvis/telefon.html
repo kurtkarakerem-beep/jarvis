@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04101b">
+<title>Jarvis</title>
+<style>
+:root { --main:#2fa8ff; --accent:#4df3f0; --bg:#02070d; --card:#071a26; --line:#17404f; --text:#eaf8ff; --dim:#88adbd; --ink:#02121c; }
+body[data-k=friday] { --main:#ffd22e; --accent:#fff0a0; --bg:#110d02; --card:#211a07; --line:#574716; --text:#fffbe8; --dim:#c2b27e; --ink:#1a1400; }
+body[data-k=ultron] { --main:#ff3b3b; --accent:#ff9a52; --bg:#0f0304; --card:#1f080a; --line:#5a1a1e; --text:#fff0ee; --dim:#c48f8c; --ink:#1c0304; }
+* { box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent; }
+[hidden] { display:none !important; }
+body { background:var(--bg); color:var(--text); font:16px/1.5 "Segoe UI",system-ui,sans-serif; height:100dvh; display:flex; flex-direction:column;
+  padding-top:env(safe-area-inset-top); transition:background .5s; overflow:hidden; }
+button { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:4px; min-height:44px; padding:8px 14px; }
+button:active { background:var(--line); }
+button:disabled { opacity:.5; }
+button.dolu { background:var(--main); border-color:var(--main); color:var(--ink); font-weight:600; }
+:is(input,textarea,button):focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+input, textarea { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:4px; padding:10px 12px; width:100%; min-width:0; }
+::placeholder { color:var(--dim); }
+/* sahne: küre ve Jarvis */
+#sahne { position:relative; height:27dvh; min-height:150px; flex:none; overflow:hidden; border-bottom:1px solid var(--line); }
+#sahne canvas { position:absolute; inset:0; width:100%; height:100%; }
+#figur { position:absolute; right:2px; bottom:0; height:84%; border:0; background:none; padding:0; }
+#figur img { height:100%; display:block; }
+body:not([data-k=jarvis]) #figur { display:none; }
+#ad { position:absolute; left:16px; top:10px; font-size:22px; }
+#durum { position:absolute; left:16px; top:42px; right:45%; color:var(--main); font-size:14px; line-height:1.3; }
+#kisiler { position:absolute; left:12px; bottom:8px; display:flex; gap:2px; }
+#kisiler button { background:none; border:0; border-bottom:2px solid transparent; border-radius:0; padding:6px 8px; color:var(--dim); font-size:14px; }
+#kisiler button.on { color:var(--text); border-color:var(--main); }
+main { flex:1; min-height:0; display:flex; flex-direction:column; }
+section { flex:1; min-height:0; display:flex; flex-direction:column; }
+/* sohbet */
+#sohbet { flex:1; overflow-y:auto; padding:12px 14px; display:flex; flex-direction:column; gap:8px; overscroll-behavior:contain; }
+#sohbet p { max-width:88%; padding:9px 13px; border-radius:4px; background:var(--card); overflow-wrap:anywhere; white-space:pre-wrap; }
+#sohbet p.sen { align-self:flex-end; background:var(--main); color:var(--ink); }
+#sohbet p.bilgi { background:none; color:var(--dim); font-size:14px; padding:0 2px; }
+form.yaz { display:flex; gap:8px; padding:8px 14px 10px; }
+form.yaz input { flex:1; }
+/* ödev */
+#odev { overflow-y:auto; padding:14px; gap:12px; display:block; }
+#odev > * + * { margin-top:12px; }
+.sec { display:grid; grid-template-columns:repeat(3,1fr); }
+.sec button { border-radius:0; padding:8px 4px; font-size:15px; margin-left:-1px; }
+.sec button[aria-pressed=true] { background:var(--main); color:var(--ink); border-color:var(--main); font-weight:600; }
+#cek { width:100%; min-height:84px; border-style:dashed; border-color:var(--main); font-size:17px; }
+#kareler { display:flex; gap:8px; flex-wrap:wrap; }
+#kareler button { position:relative; padding:0; width:76px; height:76px; overflow:hidden; }
+#kareler img { width:100%; height:100%; object-fit:cover; display:block; }
+#kareler span { position:absolute; right:0; top:0; background:var(--bg); padding:0 7px; font-size:18px; line-height:26px; }
+#coz { width:100%; min-height:52px; font-size:17px; }
+.kucuk { color:var(--dim); font-size:14px; }
+article { border:1px solid var(--line); background:var(--card); }
+article h3 { font-size:16px; font-weight:600; padding:12px 14px 8px; overflow-wrap:anywhere; }
+article ol { padding:0 14px 12px 34px; }
+article li { padding:3px 0; overflow-wrap:anywhere; }
+article .cevap { border-top:1px solid var(--line); padding:12px 14px; color:var(--accent); font-size:18px; font-weight:600; white-space:pre-wrap; overflow-wrap:anywhere; }
+article .cevap.uzun { font-size:16px; font-weight:400; color:var(--text); }
+article .uyari { padding:0 14px 12px; color:#ffb35c; font-size:14px; }
+article .alt { display:flex; border-top:1px solid var(--line); }
+article .alt button { flex:1; border:0; background:none; color:var(--main); font-size:15px; }
+article .alt button + button { border-left:1px solid var(--line); border-radius:0; }
+/* kumanda */
+#kumanda { overflow-y:auto; padding:14px; }
+#pad { height:26dvh; min-height:150px; border:1px solid var(--line); background:var(--card); touch-action:none; display:flex; align-items:center; justify-content:center; text-align:center;
+  color:var(--dim); font-size:14px; padding:20px; user-select:none; -webkit-user-select:none; }
+#dugmeler { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+nav { display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+nav button { border:0; border-radius:0; background:none; color:var(--dim); min-height:54px; border-top:2px solid transparent; }
+nav button.on { color:var(--text); border-color:var(--main); }
+body.klavye #sahne { height:76px; min-height:76px; } body.klavye #figur, body.klavye #kisiler { display:none; }
+</style>
+</head>
+<body data-k="jarvis">
+<div id="sahne">
+  <canvas id="kure" aria-hidden="true"></canvas>
+  <div id="ad">Jarvis</div>
+  <div id="durum" role="status">Bağlanıyor…</div>
+  <div id="kisiler">
+    <button data-s="jarvis'e dön" data-kim="jarvis">Jarvis</button>
+    <button data-s="friday'e geç" data-kim="friday">Friday</button>
+    <button data-s="ultron'a geç" data-kim="ultron">Ultron</button>
+  </div>
+  <button id="figur" aria-label="Jarvis'e dokun"><img src="/figur/bekle.png" alt=""></button>
+</div>
+<main>
+  <section id="s-sohbet">
+    <div id="sohbet" aria-live="polite"></div>
+    <form class="yaz">
+      <input id="yazi" autocomplete="off" enterkeyhint="send" placeholder="Yaz ya da klavyenden söyle" aria-label="Komut">
+      <button class="dolu">Gönder</button>
+    </form>
+  </section>
+  <section id="odev" hidden>
+    <div class="sec" id="mod">
+      <button data-m="coz" aria-pressed="true">Çöz, anlat</button>
+      <button data-m="ipucu" aria-pressed="false">İpucu ver</button>
+      <button data-m="kontrol" aria-pressed="false">Kontrol et</button>
+    </div>
+    <button id="cek">Ödevin fotoğrafını çek</button>
+    <input id="dosyalar" type="file" accept="image/*" multiple hidden>
+    <div id="kareler"></div>
+    <textarea id="soru" rows="3" placeholder="Soruyu yaz ya da not ekle: 7. sınıf, yalnız 3. soru" aria-label="Soru ya da not"></textarea>
+    <button id="coz" class="dolu">Çöz</button>
+    <p class="kucuk" id="odevnot">Fotoğraf ve soru Google Gemini'ye gider. Yanılabilir, önemli ödevde sonucu denetle.</p>
+    <div id="sonuc"></div>
+  </section>
+  <section id="kumanda" hidden>
+    <div id="pad">Parmağını gezdir: imleç. Dokun: tıkla. İki parmak: kaydır. Uzun bas: sağ tık.</div>
+    <div id="dugmeler">
+      <button id="ses" aria-pressed="false">Telefonda sesli oku: kapalı</button>
+      <button id="foto">Fotoğraf gönder</button>
+      <input id="dosya" type="file" accept="image/*" hidden>
+      <button data-s="sesi kıs">Ses −</button>
+      <button data-s="sesi aç">Ses +</button>
+      <button data-s="durdur">Oynat / durdur</button>
+      <button data-s="sonraki şarkı">Sonraki şarkı</button>
+      <button data-s="haberler">Haberler</button>
+      <button data-s="jarvis'i diğer ekrana taşı">Diğer ekran</button>
+      <button data-y="yeni özellik ekle: ">Özellik ekle</button>
+      <button data-y="görsel oluştur: ">Görsel oluştur</button>
+      <button data-s="bilgisayarı kilitle">Kilitle</button>
+      <button data-s="sus">Sus</button>
+    </div>
+  </section>
+</main>
+<nav>
+  <button data-g="s-sohbet" class="on">Sohbet</button>
+  <button data-g="odev">Ödev</button>
+  <button data-g="kumanda">Kumanda</button>
+</nav>
+<script>
+const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+const sakla = (k, v) => { try { return v === undefined ? localStorage[k] || '' : (localStorage[k] = v); } catch { return ''; } };
+if (location.hash.length > 10) sakla('anahtar', location.hash.slice(1));
+const anahtar = location.hash.slice(1) || sakla('anahtar');
+history.replaceState(null, '', '/');
+const istek = (yol, veri) => fetch(yol, { method: veri ? 'POST' : 'GET', headers: { 'X-Anahtar': anahtar }, body: veri && JSON.stringify(veri) });
+const durum = t => $('#durum').textContent = t;
+const yap = (etiket, metin, sinif) => { const e = document.createElement(etiket); if (metin !== undefined) e.textContent = metin; if (sinif) e.className = sinif; return e; };
+async function soyle(metin) {
+  try { const c = await istek('/api/komut', { metin }); if (!c.ok) durum((await c.json()).hata); }
+  catch { durum('Bilgisayara ulaşılamıyor.'); }
+}
+function git(ad) {
+  $$('main > section').forEach(s => s.hidden = s.id !== ad);
+  $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.g === ad));
+  if (ad === 's-sohbet') $('#sohbet').scrollTop = 1e9;
+}
+$$('nav button').forEach(b => b.onclick = () => git(b.dataset.g));
+$$('[data-s]').forEach(b => b.onclick = () => soyle(b.dataset.s));
+$$('[data-y]').forEach(b => b.onclick = () => { git('s-sohbet'); $('#yazi').value = b.dataset.y; $('#yazi').focus(); });
+$('form').onsubmit = e => { e.preventDefault(); const m = $('#yazi').value.trim(); $('#yazi').value = ''; if (m) { soyle(m); uyan(6); } };
+if (window.visualViewport) visualViewport.onresize = () => document.body.classList.toggle('klavye', visualViewport.height < screen.height * .62);
+
+// Jarvis'in bedeni
+let yuz = 'bekle', yuzSon = 0, konus = 0;
+const figur = $('#figur img');
+['goz', 'konus', 'salla1', 'salla2', 'gul', 'gulumse', 'dil', 'uzgun'].forEach(a => { new Image().src = `/figur/${a}.png`; });
+const hisset = (a, sn = 3) => { yuz = a; yuzSon = Date.now() + sn * 1000; };
+setInterval(() => {
+  const t = Date.now(); if (t > yuzSon) yuz = 'bekle';
+  let a = yuz;
+  if (a === 'salla') a = t % 460 < 230 ? 'salla1' : 'salla2';
+  else if (a === 'bekle' && t < konus) a = t % 300 < 150 ? 'konus' : 'bekle';
+  else if (a === 'bekle' && t % 4100 < 140) a = 'goz';
+  const yol = `/figur/${a}.png`; if (figur.getAttribute('src') !== yol) figur.src = yol;
+}, 75);
+$('#figur').onclick = () => { hisset('salla'); uyan(2); };
+function duygu(m) {
+  if (/ha ha|harika|tebrik|helal|bravo|aferin/i.test(m)) hisset('gul');
+  else if (/üzüldüm|geçmiş olsun|maalesef|özür dilerim/i.test(m)) hisset('uzgun', 4);
+  else if (/^(selam|merhaba|günaydın|iyi akşamlar)/i.test(m)) hisset('salla');
+}
+// sesli okuma telefonun kendi sesiyle
+let sesli = sakla('sesli') === '1';
+const sesYaz = () => { $('#ses').textContent = 'Telefonda sesli oku: ' + (sesli ? 'açık' : 'kapalı'); $('#ses').setAttribute('aria-pressed', sesli); };
+$('#ses').onclick = () => { sesli = !sesli; sakla('sesli', sesli ? '1' : '0'); sesYaz(); window.speechSynthesis?.cancel(); if (sesli) oku('Tamam, buradan da konuşurum.'); };
+sesYaz();
+function oku(m) { if (!sesli || !window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(m); u.lang = 'tr-TR'; speechSynthesis.speak(u); }
+
+function ekle(o, yeni) {
+  if (o.kim === 'odev') { odevGeldi(o.odev, yeni); return; }
+  const p = yap('p', o.metin, o.kim), s = $('#sohbet');
+  s.append(p); s.scrollTop = s.scrollHeight;
+  while (s.children.length > 80) s.firstChild.remove();
+  if (o.kim === 'asistan' && yeni) { konus = Date.now() + Math.min(9000, 700 + o.metin.length * 60); duygu(o.metin); uyan(3); oku(o.metin); }
+}
+let no = 0, ilk = true;
+(async function dinle() {
+  if (!anahtar) return durum('Bilgisayardaki QR kodu okut.');
+  for (;;) {
+    try {
+      const c = await istek('/api/olaylar?no=' + no), v = await c.json();
+      if (!c.ok) return durum(v.hata);
+      durum(calisiyor ? 'Ödevine bakıyorum…' : 'Hazırım'); $('#ad').textContent = document.title = v.ad; document.body.dataset.k = v.karakter; renkler();
+      $$('#kisiler button').forEach(b => b.classList.toggle('on', b.dataset.kim === v.karakter));
+      if (v.olaylar.length) { if (v.olaylar[0].no < no) { $('#sohbet').textContent = ''; ilk = true; } no = v.olaylar.at(-1).no; }
+      v.olaylar.forEach(o => ekle(o, !ilk)); ilk = false;
+    } catch { durum('Bağlantı koptu, yeniden deniyorum…'); await new Promise(r => setTimeout(r, 2500)); }
+  }
+})();
+
+// fotoğraf: küçültülüp yollanır
+async function kucult(f, kenar) {
+  const r = new Image(); r.src = URL.createObjectURL(f); await r.decode();
+  const k = Math.min(1, kenar / Math.max(r.naturalWidth, r.naturalHeight)), c = document.createElement('canvas');
+  c.width = r.naturalWidth * k; c.height = r.naturalHeight * k; c.getContext('2d').drawImage(r, 0, 0, c.width, c.height); URL.revokeObjectURL(r.src);
+  return c;
+}
+$('#foto').onclick = () => $('#dosya').click();
+$('#dosya').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    durum('Fotoğraf gönderiliyor…'); const c = await kucult(f, 1280), b = await new Promise(t => c.toBlob(t, 'image/jpeg', .85));
+    const y = await fetch('/api/foto', { method: 'POST', headers: { 'X-Anahtar': anahtar }, body: b });
+    durum(y.ok ? 'Fotoğraf gitti' : (await y.json()).hata); if (y.ok) git('s-sohbet');
+  } catch { durum('Bu fotoğraf gönderilemedi.'); }
+};
+
+// ödev
+let mod = 'coz', calisiyor = false, kareler = [];
+const YAZI = { coz: 'Çöz', ipucu: 'İpucu ver', kontrol: 'Kontrol et' }, SINIR = 4;
+$$('#mod button').forEach(b => b.onclick = () => { mod = b.dataset.m; $$('#mod button').forEach(x => x.setAttribute('aria-pressed', x === b)); if (!calisiyor) $('#coz').textContent = YAZI[mod]; });
+$('#cek').onclick = () => $('#dosyalar').click();
+$('#dosyalar').onchange = async e => {
+  const secilen = [...e.target.files]; e.target.value = '';
+  for (const f of secilen) {
+    if (kareler.length >= SINIR) { $('#odevnot').textContent = `En çok ${SINIR} fotoğraf. Fazlasını sonra gönder.`; break; }
+    try { kareler.push((await kucult(f, 1800)).toDataURL('image/jpeg', .86)); } catch { $('#odevnot').textContent = 'Bir fotoğraf açılamadı.'; }
+  }
+  ciz();
+};
+function ciz() {
+  $('#kareler').replaceChildren(...kareler.map((k, n) => { const b = yap('button'), i = new Image(); i.src = k; i.alt = ''; b.append(i, yap('span', '×')); b.ariaLabel = `${n + 1}. fotoğrafı çıkar`;
+    b.onclick = () => { kareler.splice(n, 1); ciz(); }; return b; }));
+  $('#cek').textContent = kareler.length ? 'Bir sayfa daha ekle' : 'Ödevin fotoğrafını çek';
+}
+let nobet;
+function mesgul(on) { calisiyor = on; $('#coz').disabled = on; $('#coz').textContent = on ? 'Bakıyorum…' : YAZI[mod]; durum(on ? 'Ödevine bakıyorum…' : 'Hazırım'); clearTimeout(nobet);
+  if (on) nobet = setTimeout(() => { mesgul(false); $('#odevnot').textContent = 'Cevap gelmedi, yeniden dener misin?'; }, 240000); }
+async function yolla(veri) {
+  mesgul(true); uyan(60);
+  try { const c = await istek('/api/odev', veri); if (!c.ok) throw new Error((await c.json()).hata); return true; }
+  catch (h) { mesgul(false); uyan(0); $('#odevnot').textContent = h.message && !/fetch|network|load/i.test(h.message) ? h.message : 'Bilgisayara ulaşılamıyor.'; return false; }
+}
+$('#coz').onclick = async () => {
+  const metin = $('#soru').value.trim();
+  if (!kareler.length && !metin) { $('#odevnot').textContent = 'Ödevin fotoğrafını çek ya da soruyu yaz.'; return; }
+  if (await yolla({ mod, metin, fotolar: kareler.map(k => k.split(',')[1]) })) { kareler = []; $('#soru').value = ''; ciz(); $('#odevnot').textContent = 'Ödevini aldım. Birkaç soru varsa bir dakikayı bulabilir.'; }
+};
+function odevGeldi(o, yeni) {
+  if (yeni) { mesgul(false); uyan(2); }
+  if (o.hata) { if (yeni) { $('#odevnot').textContent = o.hata; hisset('uzgun'); } return; }
+  const kutu = yap('div'); kutu.append(yap('p', o.ders, 'kucuk'));
+  if (o.not) kutu.append(yap('p', o.not, 'kucuk'));
+  o.sorular.forEach(q => {
+    const a = yap('article'), denet = o.mod === 'kontrol'; a.style.marginTop = '8px';
+    a.append(yap('h3', `${q.no}. ${q.soru}`));
+    const l = yap('ol'); q.adimlar.forEach(x => l.append(yap('li', x))); if (q.adimlar.length) a.append(l);
+    if (!q.emin) a.append(yap('p', 'Bundan emin değilim, denetle.', 'uyari'));
+    a.append(yap('div', (denet ? (!q.emin ? 'Doğrusu: ' : q.dogru ? 'Doğru yapmışsın: ' : 'Yanlış, doğrusu: ') : '') + q.cevap, 'cevap' + (q.cevap.length > 90 ? ' uzun' : '')));
+    const alt = yap('div', undefined, 'alt'), basit = yap('button', 'Daha basit anlat'), kop = yap('button', 'Kopyala');
+    basit.onclick = () => { if (!calisiyor) yolla({ mod: 'basit', metin: `Soru: ${q.soru}\nAnlamadığım çözüm: ${q.adimlar.join(' ')} Sonuç: ${q.cevap}`, fotolar: [] }); };
+    kop.onclick = () => { const t = yap('textarea', `${q.soru}\n${q.adimlar.join('\n')}\n${q.cevap}`); document.body.append(t); t.select(); const tamam = document.execCommand('copy'); t.remove();
+      kop.textContent = tamam ? 'Kopyalandı' : 'Kopyalanamadı'; setTimeout(() => kop.textContent = 'Kopyala', 1500); };
+    alt.append(...(o.mod === 'ipucu' ? [kop] : [basit, kop])); a.append(alt); kutu.append(a);
+  });
+  $('#sonuc').prepend(kutu); while ($('#sonuc').children.length > 10) $('#sonuc').lastChild.remove();
+  if (yeni) { hisset('gulumse'); $('#odevnot').textContent = 'Fotoğraf ve soru Google Gemini\'ye gider. Yanılabilir, önemli ödevde sonucu denetle.';
+    if (!$('#odev').hidden) kutu.scrollIntoView({ behavior: 'smooth', block: 'start' }); oku(o.mod === 'ipucu' ? 'İpuçların hazır.' : 'Ödevine baktım, hazır.'); }
+}
+
+// küre: bilgisayardaki çekirdeğin küçüğü
+const tuval = $('#kure'), r2 = tuval.getContext('2d'), sakin = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const noktalar = Array.from({ length: 620 }, (_, i) => { const y = 1 - 2 * (i + .5) / 620, a = i * 2.39996, r = Math.sqrt(1 - y * y); return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+let ana = '#2fa8ff', vurgu = '#4df3f0', canli = 0;
+function uyan(sn) { canli = Date.now() + sn * 1000; }
+function renkler() { const c = getComputedStyle(document.body); ana = c.getPropertyValue('--main').trim(); vurgu = c.getPropertyValue('--accent').trim(); }
+let son = 0, guc = 0, doz = 0;
+function kare(t) {
+  requestAnimationFrame(kare);
+  if (document.hidden || t - son < (sakin ? 1000 : 40)) return;
+  const dt = Math.min(.1, (t - son) / 1000); son = t; guc += ((Date.now() < Math.max(canli, konus) ? 1 : .15) - guc) * .1; doz += dt * (.25 + guc * 1.1);
+  const d = Math.min(2, devicePixelRatio), w = tuval.clientWidth, h = tuval.clientHeight;
+  if (tuval.width !== Math.round(w * d) || tuval.height !== Math.round(h * d)) { tuval.width = w * d; tuval.height = h * d; }
+  r2.setTransform(d, 0, 0, d, 0, 0); r2.clearRect(0, 0, w, h);
+  const cx = w * .47, cy = h * .5, R = Math.min(h * .36, w * .24);
+  const isik = r2.createRadialGradient(cx, cy, 0, cx, cy, R * 1.7);
+  isik.addColorStop(0, '#fff'); isik.addColorStop(.07, vurgu); isik.addColorStop(.3, ana + '55'); isik.addColorStop(1, ana + '00');
+  r2.fillStyle = isik; r2.fillRect(0, 0, w, h);
+  const c = Math.cos(doz), s = Math.sin(doz);
+  for (const [x, y, z] of noktalar) {
+    const dalga = 1 + (.05 + .09 * guc) * Math.sin(x * 4 + doz * 2.3) * Math.cos(y * 5 - doz * 1.7), X = (x * c + z * s) * dalga, Z = (z * c - x * s) * dalga;
+    r2.globalAlpha = .25 + .55 * (Z + 1.1) / 2.2; r2.fillStyle = Z > .2 ? vurgu : ana; const b = Z > 0 ? 1.7 : 1.1;
+    r2.fillRect(cx + X * R, cy + y * dalga * R, b, b);
+  }
+  r2.globalAlpha = .8; r2.strokeStyle = vurgu; r2.lineWidth = 1; r2.beginPath(); r2.ellipse(cx, cy, R * 1.35, R * .22, -.12, 0, 7); r2.stroke(); r2.globalAlpha = 1;
+}
+requestAnimationFrame(kare);
+
+// fare alanı
+const pad = $('#pad'), parmak = new Map();
+let bx = 0, by = 0, yol = 0, basla = 0, cift = false, dolu = false;
+async function bosalt() {
+  if (dolu) return; dolu = true;
+  while (Math.abs(bx) + Math.abs(by) >= 1) { const v = { eylem: cift ? 'kaydir' : 'oynat', x: bx, y: by }; bx = by = 0; try { await istek('/api/fare', v); } catch { break; } }
+  dolu = false;
+}
+pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); parmak.set(e.pointerId, [e.clientX, e.clientY]);
+  if (parmak.size === 1) { yol = 0; basla = Date.now(); cift = false; } else cift = true; };
+pad.onpointermove = e => { const o = parmak.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1];
+  parmak.set(e.pointerId, [e.clientX, e.clientY]); bx += dx; by += dy; yol += Math.abs(dx) + Math.abs(dy); if (yol > 6) bosalt(); };
+pad.onpointerup = pad.onpointercancel = e => { parmak.delete(e.pointerId);
+  if (!parmak.size && yol <= 6 && !cift && e.type === 'pointerup') istek('/api/fare', { eylem: Date.now() - basla > 500 ? 'sag' : 'tikla' }).catch(() => {}); };
+</script>
+</body>
+</html>

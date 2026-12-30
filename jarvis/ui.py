@@ -1,0 +1,1707 @@
+"""JARVIS arayüzü."""
+from __future__ import annotations
+
+import base64
+import html
+import re
+import threading
+import time
+
+from PyQt6.QtCore import QBuffer, QPoint, QRect, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QCursor, QGuiApplication, QImage, QKeySequence, QPixmap, QShortcut
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                             QListWidget, QListWidgetItem, QMainWindow, QMenu, QPlainTextEdit, QPushButton, QSlider, QSpinBox, QStackedWidget, QTabWidget,
+                             QTextBrowser, QVBoxLayout, QWidget)
+
+from . import hud, persona, tools, windows, world
+from .hologram import HoloView
+from .scan import ScanView
+from .pilot import HandPilot
+from .buddy import Buddy
+from .hud import CoreView, DockItem, GrabFrame, Hud, Panel, PlanPanel, Skin, Straight, SystemPanel, Tab, TimePanel, TopItem, WeatherPanel
+from . import about, cyber, deck, guardian, logo, rings, worktop
+from .live import VOICES as LIVE_VOICES
+
+STYLE = """
+* { font-family: 'Segoe UI Variable Text', 'Segoe UI'; font-size: 14px; color: %(text)s; }
+QMainWindow, QDialog, #page { background: %(bg)s; }
+QToolTip, QMenu { background: %(card)s; color: %(text)s; border: 1px solid %(line)s; padding: 4px; }
+QMenu::item { padding: 9px 26px 9px 14px; } QMenu::item:selected { background: %(line)s; }
+#title { font-family: 'Bahnschrift'; font-size: 28px; font-weight: 300; padding-top: 4px; }
+#dim { color: %(dim)s; font-size: 13px; }
+#warn { color: %(accent)s; font-size: 13px; }
+#state { color: %(accent)s; font-size: 13px; }
+#brand { font-family: 'Bahnschrift'; font-size: 26px; font-weight: 500; }
+#asked { color: %(dim)s; font-size: 14px; }
+#caption { font-size: 18px; }
+#subtitle { font-size: 18px; }
+QLineEdit, QPlainTextEdit, QTextBrowser, QListWidget, QComboBox, QSpinBox {
+  background: %(card)s; border: 1px solid %(line)s; border-radius: 2px; padding: 7px 11px; min-height: 20px;
+  selection-background-color: %(accent)s; selection-color: #06090b; }
+QLineEdit:focus, QPlainTextEdit:focus { border-color: %(accent)s; }
+#news { border: none; background: transparent; padding: 0; font-size: 13px; }
+#news::item { padding: 5px 6px; } #news::item:hover, #news::item:selected { background: %(line)s; color: %(text)s; }
+#command { background: %(card)s; border: 1px solid %(line)s; border-radius: 2px; padding: 0 20px; font-size: 16px; }
+#command:focus { border-color: %(accent)s; }
+QComboBox QAbstractItemView { background: %(card)s; }
+QPushButton { background: transparent; border: 1px solid %(line)s; border-radius: 2px; padding: 9px 18px; }
+QPushButton:hover { background: %(line)s; }
+QPushButton:focus { border-color: %(accent)s; }
+QPushButton:checked { background: %(line)s; border-color: %(accent)s; }
+#primary { background: %(accent)s; border-color: %(accent)s; color: #06090b; font-weight: 600; }
+#send { font-size: 14px; border: 1px solid %(line)s; border-radius: 2px; background: %(card)s; color: %(accent)s; padding: 0; }
+#send:hover { background: %(line)s; }
+#card { text-align: left; padding: 20px; font-size: 16px; border-radius: 2px; background: %(card)s; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid %(dim)s; border-radius: 3px; background: %(card)s; }
+QCheckBox::indicator:checked { background: %(accent)s; border-color: %(accent)s; }
+QTabWidget::pane { border: none; }
+QTabBar::tab { padding: 9px 18px; background: transparent; color: %(dim)s; border-bottom: 2px solid transparent; }
+QTabBar::tab:selected { color: %(text)s; border-bottom-color: %(accent)s; }
+QScrollBar:vertical { width: 5px; background: transparent; } QScrollBar::handle:vertical { background: %(line)s; border-radius: 2px; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; } QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
+"""
+
+PRIVATE_MAIN = "#ffcf6b"   # özel mod
+STATES = {"hazir": "Hazırım", "dusunuyor": "Düşünüyorum", "konusuyor": "Konuşuyorum", "dinliyor": "Seni dinliyorum", "anliyor": "Anlıyorum",
+          "yukleniyor": "Ses tanıma yükleniyor", "baglaniyor": "Gemini'ye bağlanıyorum"}
+LIVE_ASK = ("Canlı konuşmada mikrofonun açık kaldığı sürece duyduğu her ses Google'a (Gemini) gider. Ücretsiz anahtarda Google bu sesleri "
+            "ürünlerini geliştirmek için kullanabilir ve insanlar dinleyebilir.\n\nMikrofonu kapattığın an gönderim durur. Özel mod şifreni "
+            "söyleme, yaz.\n\nHayır dersen sesin bilgisayarında kalır: konuşmanı yerel ses tanıma çözer, cevabı Windows'un sesi okur. "
+            "Evet dersen sen konuşurken ekranın da Gemini'ye gösterilir (üstteki “Ekranı izle” ile kapatılır; şifre ve banka pencereleri gönderilmez) ve bütün cevaplar aynı doğal Gemini sesiyle okunur; okunan metin de Google'a gider.")
+MODELS = [("Gemini 3.5 Flash-Lite (hızlı, önerilen)", "gemini-3.5-flash-lite"), ("Gemini 3.8 Flash", "gemini-3.8-flash"),
+          ("Gemini Helium (ücretsizde günde 20 istek)", "gemini-helium")]
+PHOTOS = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif")
+
+
+def label(text="", name="", wrap=False):
+    w = QLabel(text)
+    w.setObjectName(name)
+    w.setWordWrap(wrap)
+    w.setTextFormat(Qt.TextFormat.PlainText)
+    return w
+
+
+def button(text, slot, name="", checkable=False):
+    b = QPushButton(text)
+    b.setObjectName(name)
+    b.setCheckable(checkable)
+    b.clicked.connect(slot)
+    return b
+
+
+def panel(*widgets, margins=16):
+    frame = QFrame()
+    frame.setObjectName("panel")
+    box = QVBoxLayout(frame)
+    box.setContentsMargins(margins, margins, margins, margins)
+    for w in widgets:
+        box.addWidget(w)
+    return frame
+
+
+class PinDialog(QDialog):
+    """Şifre sorar; doğruysa kendiliğinden kapanır."""
+
+    def __init__(self, parent, pins, name, title):
+        super().__init__(parent)
+        self.pins, self.name = pins, name
+        self.setWindowTitle(title)
+        self.setFixedWidth(340)
+        self.field = QLineEdit()
+        self.field.setEchoMode(QLineEdit.EchoMode.Password)
+        self.field.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.field.setPlaceholderText("Şifre")
+        self.field.setAccessibleName("Şifre")
+        self.message = label("", "dim", True)
+        self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(26, 24, 26, 24)
+        box.setSpacing(14)
+        head = label(title, "title")
+        head.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        for w in (head, self.field, self.message, button("Aç", self.submit, "primary")):
+            box.addWidget(w)
+        self.field.returnPressed.connect(self.submit)
+
+    def submit(self):
+        if self.result() == QDialog.DialogCode.Accepted:
+            return
+        if self.pins.check(self.name, self.field.text()):
+            self.accept()
+            return
+        wait = self.pins.wait_seconds(self.name)
+        self.message.setText(f"Çok fazla yanlış deneme. {wait} saniye bekle." if wait else "Şifre yanlış, tekrar dene.")
+        self.field.clear()
+        self.field.setFocus()
+
+
+class ConfirmDialog(QDialog):
+    def __init__(self, parent, question):
+        super().__init__(parent)
+        self.setWindowTitle("Onay")
+        self.setMinimumWidth(460)
+        text = QPlainTextEdit(question)
+        text.setReadOnly(True)
+        text.setMaximumHeight(240)
+        if question.count("\n") > 9:  # kod onayı: rahat okunsun
+            self.setMinimumSize(760, 560)
+            text.setMaximumHeight(16777215)
+        no, yes = button("Hayır", self.reject), button("Evet, yap", self.accept, "primary")
+        no.setDefault(True)
+        yes.setAutoDefault(False)
+        row = QHBoxLayout()
+        row.addStretch()
+        row.addWidget(no)
+        row.addWidget(yes)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(22, 20, 22, 20)
+        box.addWidget(label("Bunu yapmamı onaylıyor musun?", "subtitle"))
+        box.addWidget(text)
+        box.addLayout(row)
+        no.setFocus()
+
+
+class SettingsDialog(QDialog):
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core, s = core, core.settings
+        self.setWindowTitle("Ayarlar")
+        self.setMinimumWidth(690)
+        self.name, self.user, self.city = QLineEdit(s["asistan_adi"]), QLineEdit(s["kullanici_adi"]), QLineEdit(s["sehir"])
+        self.city.setPlaceholderText("Örneğin Ankara")
+        self.talk = QCheckBox("Cevapları sesli oku")
+        self.talk.setChecked(s["konusma_acik"])
+        self.camera = QSpinBox()
+        self.camera.setRange(0, 9)
+        self.camera.setValue(int(s["kamera_no"]))
+        self.direct = QCheckBox("Sormadan yap (riskli işte sorar)")
+        self.direct.setChecked(s["sormadan"])
+        self.guard = QCheckBox("Pil ya da bellek sıkışınca haber ver")
+        self.guard.setChecked(s["bekci"])
+        self.wake = QCheckBox("Kapalıyken “Mikrofonu aç Jarvis”i bekle")
+        self.wake.setChecked(s["sesle_ac"])
+        self.clap = QCheckBox("Kapalıyken iki alkışla uyan")
+        self.clap.setChecked(s["alkisla_ac"])
+        self.clap.setEnabled(s["sesle_ac"])
+        self.wake.toggled.connect(self.clap.setEnabled)
+        self.watch = QCheckBox("Konuşurken ekranımı gör")
+        self.watch.setChecked(s["izle_ekran"])
+        self.barge = QCheckBox("O konuşurken söze girince sussun")
+        self.barge.setChecked(s["soz_kes"])
+        self.sift = QCheckBox("Video ve müzik sesini dinleme")
+        self.sift.setChecked(s["ses_ayikla"])
+        self.always = QCheckBox("Ben susarken de ekranımı izle")
+        self.always.setToolTip("Gemini'nin ücretsiz sınırı daha hızlı dolar.")
+        self.always.setChecked(s["izle_hep"])
+        self.live = QCheckBox("Canlı ve doğal konuş (Gemini Live)")
+        self.live.setChecked(s["canli_ses"])
+        self.live_voice = QComboBox()
+        for name in LIVE_VOICES:
+            self.live_voice.addItem(name, name)
+        self.live_voice.setCurrentIndex(max(0, self.live_voice.findData(s["canli_ses_adi"])))
+        self.upper = QComboBox()
+        for title, value in (("Kendisi bulsun", 0), ("1. ekran", 1), ("2. ekran", 2)):
+            self.upper.addItem(title, value)
+        self.upper.setCurrentIndex(max(0, self.upper.findData(int(s["ust_ekran"]))))
+        self.key = QLineEdit()
+        self.key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.key.setPlaceholderText("Kayıtlı. Değiştirmek için yenisini yapıştır" if core.brain.ready else "Buraya yapıştır")
+        self.model = QComboBox()
+        for title, value in MODELS:
+            self.model.addItem(title, value)
+        self.model.setCurrentIndex(max(0, self.model.findData(s["gemini_model"])))
+        form = QFormLayout()
+        form.setSpacing(12)
+        for title, w in (("Asistanın adı", self.name), ("Senin adın", self.user), ("Şehir", self.city),
+                         ("Jarvis'in sesi", self.live_voice),
+                         ("Kamera no", self.camera), ("Yukarıdaki ekran", self.upper), ("Gemini anahtarı", self.key),
+                         ("Gemini modeli", self.model)):
+            form.addRow(title, w)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.addWidget(label("Ayarlar", "title"))
+        checks = QGridLayout()
+        checks.setHorizontalSpacing(24)
+        checks.setVerticalSpacing(10)
+        for i, w in enumerate((self.direct, self.guard, self.live, self.talk, self.watch, self.always, self.wake, self.clap, self.barge, self.sift)):
+            checks.addWidget(w, i // 2, i % 2)
+        self.loud, self.air = QSlider(Qt.Orientation.Horizontal), QSlider(Qt.Orientation.Horizontal)
+        self.loud.setRange(10, 150)
+        self.air.setRange(0, 100)
+        self.loud.setValue(int(s["asistan_ses"]))
+        self.air.setValue(int(s["arka_duzey"]) if s["arka_ses"] else 0)
+        for slider, title, tip in ((self.loud, "Asistan sesi", "Yalnız Jarvis'in sesi. Bilgisayarın sesi değişmez."), (self.air, "Arka ses", "En solda kapalı.")):
+            slider.setAccessibleName(title)
+            slider.setToolTip(tip)
+            form.addRow(title, slider)
+        self.before = {k: s[k] for k in ("asistan_ses", "arka_duzey", "arka_ses")}
+        self.loud.valueChanged.connect(lambda v: s.values.update(asistan_ses=v))       # kaydırırken duyulsun
+        self.air.valueChanged.connect(lambda v: s.values.update(arka_duzey=v, arka_ses=v > 0))
+        self.duck = QCheckBox("Video açıkken ben konuşunca videoyu kıs")
+        self.duck.setChecked(s["video_kis"])
+        self.intro = QCheckBox("Açılış gösterisi")
+        self.intro.setChecked(s["acilis"])
+        checks.addWidget(self.duck, 5, 0)
+        checks.addWidget(self.intro, 5, 1)
+        box.addLayout(form)
+        box.addLayout(checks)
+        box.addWidget(label("Anahtarı aistudio.google.com/apikey adresinden ücretsiz alırsın. Bu bilgisayarda şifreli saklanır. "
+                            "Ücretsiz kullanımda Google yazdıklarını inceleyebilir; şifre ve özel bilgi yazma. Konuşurken ekranın "
+                            "değiştikçe Google'a gider; şifre, banka ve gizli sekme pencereleri açıkken gönderilmez.\n\nBazı bölümler Alp Ünlü'nün JARVIS V3'ünden "
+                            "uyarlandı (LISANS-JARVIS-V3.md).", "dim", True))
+        row = QHBoxLayout()
+        row.addStretch()
+        row.addWidget(button("Vazgeç", self.reject))
+        row.addWidget(button("Kaydet", self.save, "primary"))
+        box.addLayout(row)
+
+    def reject(self):
+        self.core.settings.values.update(self.before)
+        super().reject()
+
+    def save(self):
+        self.core.settings.update(
+            asistan_ses=self.loud.value(), arka_ses=self.air.value() > 0, arka_duzey=self.air.value() or self.before["arka_duzey"], video_kis=self.duck.isChecked(), acilis=self.intro.isChecked(),
+            asistan_adi=self.name.text().strip() or "Jarvis", kullanici_adi=self.user.text().strip() or "Efendim",
+            sehir=self.city.text().strip(), konusma_acik=self.talk.isChecked(),
+            kamera_no=self.camera.value(), sormadan=self.direct.isChecked(), bekci=self.guard.isChecked(), izle_ekran=self.watch.isChecked(), izle_hep=self.always.isChecked(), sesle_ac=self.wake.isChecked(), alkisla_ac=self.clap.isChecked(), soz_kes=self.barge.isChecked(), ses_ayikla=self.sift.isChecked(),
+            canli_ses=self.live.isChecked(), canli_ses_adi=self.live_voice.currentData(),
+            ust_ekran=self.upper.currentData(), gemini_model=self.model.currentData())
+        if self.key.text().strip():
+            self.core.vault.set("gemini_key", self.key.text().strip())
+        self.accept()
+
+
+class SkillsDialog(QDialog):
+    """Eklenmiş özellikler: aç, kapat, sil, yenisini iste."""
+
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core = core
+        self.setWindowTitle("Özellikler")
+        self.setMinimumSize(560, 460)
+        self.list = QListWidget()
+        self.list.setWordWrap(True)
+        self.list.itemChanged.connect(lambda i: core.skills.set_enabled(i.data(256), i.checkState() == Qt.CheckState.Checked))
+        self.wish = QLineEdit()
+        self.wish.setPlaceholderText("Örneğin: dolar ve euro kurunu söyle")
+        self.wish.returnPressed.connect(self.ask)
+        self.note = label("", "dim", True)
+        row = QHBoxLayout()
+        row.addWidget(self.wish, 1)
+        row.addWidget(button("Yaz ve ekle", self.ask, "primary"))
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(12)
+        for w in (label("Özellikler", "title"), label("Ne istediğini yaz, kodunu ben yazar, dener ve eklerim. Program çalıştıran ya da dosya silen kod olursa önce sana gösteririm.", "dim", True)):
+            box.addWidget(w)
+        box.addLayout(row)
+        box.addWidget(self.note)
+        box.addWidget(self.list, 1)
+        box.addWidget(button("Seçileni sil", self.remove), alignment=Qt.AlignmentFlag.AlignRight)
+        self.fill()
+
+    def fill(self):
+        self.list.blockSignals(True)
+        self.list.clear()
+        for s in self.core.skills.all():
+            item = QListWidgetItem(f"{s['ad']}\n{s['aciklama']}\nSöz: {', '.join(s['cagrilar'])}")
+            item.setData(256, s["ad"])
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if s["acik"] else Qt.CheckState.Unchecked)
+            self.list.addItem(item)
+        self.list.blockSignals(False)
+        if not self.list.count():
+            self.note.setText("Henüz eklenmiş özellik yok.")
+
+    def ask(self):
+        from .core import NO_BRAIN
+        text = self.wish.text().strip()
+        if not text:
+            return
+        if not self.core.brain.ready:
+            self.note.setText(NO_BRAIN)
+            return
+        self.core.reply(self.core.skills.request(text))
+        self.accept()
+
+    def remove(self):
+        item = self.list.currentItem()
+        if item and ConfirmDialog(self, f"{item.data(256)} özelliği ve kodu silinecek.").exec():
+            self.core.skills.remove(item.data(256))
+            self.fill()
+
+
+class VoiceDialog(QDialog):
+    """Açma sözünü üç kez söyletip kullanıcının sesini tanır."""
+    step, taught = pyqtSignal(str, int, str), pyqtSignal(bool, str)     # "done" olamaz: Qt pencereyi onunla kapatır
+    SECONDS = 75
+
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core, self.open, self.running = core, True, False
+        self.setWindowTitle("Sesimi tanıt")
+        self.setFixedWidth(460)
+        self.count, self.status = label("0 / 3", "title"), label("Hazır olunca Başla'ya bas.", "dim", True)
+        self.start = button("Başla", self.begin, "primary")
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(12)
+        for w in (label("Sesimi tanıt", "title"),
+                  label(f"Her zamanki sesinle üç kez “Mikrofonu aç {core.settings['asistan_adi'].title()}” de, aralarda bir iki saniye bekle. Sesin bilgisayarında "
+                        "çözülür, kaydedilmez ve internete gitmez.", "dim", True), self.count, self.status, self.start):
+            box.addWidget(w)
+        self.step.connect(self._step)
+        self.taught.connect(self._done)
+
+    def begin(self):
+        self.running, end = True, time.monotonic() + self.SECONDS
+        self.start.setEnabled(False)
+        self.count.setText("0 / 3")
+        self.status.setText("Ses tanıma yükleniyor, birkaç saniye bekle.")
+
+        def work():
+            try:
+                good, why = self.core.teach_wake(self.step.emit, lambda: self.open and time.monotonic() < end), ""
+            except Exception as e:
+                good, why = False, f"Mikrofonu dinleyemedim: {e}"
+            if self.open:
+                self.taught.emit(good, why)
+        threading.Thread(target=work, daemon=True, name="ses-tanitma").start()
+
+    def _step(self, what, count, heard):
+        self.count.setText(f"{count} / 3")
+        self.status.setText({"dinliyor": "Şimdi söyle.", "oldu": "Oldu. Bir daha söyle." if count < 3 else "Oldu."}.get(
+            what, f"“{heard or 'Hiçbir şey'}” duydum. Biraz daha yakından, bir daha söyle."))
+
+    def _done(self, good, why):
+        self.running = False
+        self.start.setEnabled(True)
+        self.start.setText("Yeniden")
+        self.status.setText("Sesini tanıdım. Mikrofon kapalıyken aynı sözü söyleyebilirsin." if good else why or "Süre doldu, üç kez duyamadım. Yeniden deneyelim.")
+
+    def reject(self):
+        self.open = False
+        super().reject()
+
+
+class AboutDialog(QDialog):
+    def __init__(self, parent, name):
+        super().__init__(parent)
+        self.setWindowTitle("Hakkında")
+        self.setMinimumSize(600, 620)
+        s, view = Skin.now, QTextBrowser()
+        view.setOpenLinks(False)
+        view.setHtml("".join(f'<p style="color:{s.main}; font-size:13px; font-weight:600; margin-top:16px">{html.escape(hud.cased(title))}</p>' + "".join(
+            f'<p style="margin-top:6px"><b>{html.escape(who)}</b><br><span style="color:{s.dim}">{html.escape(what)}</span></p>' for who, what in rows)
+            for title, rows in about.ABOUT))
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(12)
+        box.addWidget(label(f"{name} hakkında", "title"))
+        box.addWidget(view, 1)
+        box.addWidget(label(about.NOTICE, "dim", True))
+        box.addWidget(button("Kapat", self.accept), alignment=Qt.AlignmentFlag.AlignRight)
+
+
+class PhoneDialog(QDialog):
+    """QR kodla telefon bağlama."""
+
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core = core
+        self.setWindowTitle("Telefonu bağla")
+        self.setFixedWidth(430)
+        self.code, self.address, self.status = label(""), label("", "dim"), label("", "state")
+        for w in (self.code, self.address, self.status):
+            w.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.address.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(12)
+        for w in (label("Telefonu bağla", "title"),
+                  label("Telefonun bu bilgisayarla aynı Wi-Fi'da olsun. Kamerasıyla kodu okut, açılan sayfada Jarvis'le konuş, ödevini çözdür, fareyi yönet.",
+                        "dim", True), self.code, self.address, self.status,
+                  label("Windows izin sorarsa yalnızca “Özel ağlar”ı seçip izin ver. Bu kodu kimseye gösterme: gören kişi bilgisayarını "
+                        "yönetebilir. Bağlantı şifresizdir, yalnızca kendi ev ağında kullan.", "dim", True)):
+            box.addWidget(w)
+        row = QHBoxLayout()
+        row.addWidget(button("Bağlantıyı kapat", self.off))
+        row.addWidget(button("Yeni kod", self.renew))
+        row.addWidget(button("Tamam", self.accept, "primary"))
+        box.addLayout(row)
+        try:
+            core.phone.start()
+            core.settings.update(telefon_acik=True)
+        except OSError:
+            self.status.setText("Bağlantı açılamadı. Bilgisayarı yeniden başlatıp dene.")
+        from .phone import public_network
+        if public_network():
+            box.insertWidget(2, label("Wi-Fi'ın Windows'ta “Ortak ağ” olarak kayıtlı, telefon bağlanamayabilir. Kendi ev ağınsa Ayarlar > Ağ ve internet > Wi-Fi > "
+                                      "ağın özelliklerinden “Özel ağ”ı seç.", "warn", True))
+        self.show_code()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(700)
+
+    def show_code(self):
+        if not self.core.phone.running:
+            return
+        import cv2
+        image = cv2.QRCodeEncoder.create().encode(self.core.phone.link)
+        image = cv2.copyMakeBorder(image, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=255)
+        h, w = image.shape
+        pic = QPixmap.fromImage(QImage(image.tobytes(), w, h, w, QImage.Format.Format_Grayscale8))
+        self.code.setPixmap(pic.scaled(w * (300 // w), h * (300 // h)))
+        self.address.setText(self.core.phone.address)
+        self.refresh()
+
+    def refresh(self):
+        if self.core.phone.running:
+            self.status.setText("Telefon bağlı" if self.core.phone.connected else "Telefon bekleniyor")
+
+    def renew(self):
+        self.core.phone.renew()
+        self.show_code()
+
+    def off(self):
+        self.core.phone.stop()
+        self.core.settings.update(telefon_acik=False)
+        self.accept()
+
+
+class ChatPanel(Panel):
+    def __init__(self, parent):
+        super().__init__(parent, "sohbet", "Sohbet")
+        self.chat = QTextBrowser()
+        self.chat.setObjectName("news")
+        self.chat.setOpenLinks(False)
+        self.chat.document().setMaximumBlockCount(400)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(*self.PAD)
+        box.addWidget(self.chat)
+        Straight(self, self.chat.viewport())
+
+
+class NewsPanel(Panel):
+    def __init__(self, parent):
+        super().__init__(parent, "haber", "Haberler")
+        self.list = QListWidget()
+        self.list.setWordWrap(True)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.list.setObjectName("news")
+        self.list.itemClicked.connect(lambda i: i.data(256) and tools.open_url(i.data(256)))
+        self.fill([("Haberler yükleniyor…", "")])
+        box = QVBoxLayout(self)
+        box.setContentsMargins(*self.PAD)
+        box.addWidget(self.list)
+        Straight(self, self.list.viewport())
+
+    def fill(self, items):
+        self.list.clear()
+        for n, (title, link) in enumerate(items, 1):
+            item = QListWidgetItem(f"{n}. {title}" if link else title)
+            item.setData(256, link)
+            self.list.addItem(item)
+
+
+class CameraPanel(Panel):
+    def __init__(self, parent):
+        super().__init__(parent, "kamera", "Kamera")
+        self.view, self.gesture = label(""), label("Kamera açılıyor…", "dim")
+        for w in (self.view, self.gesture):
+            w.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.view.setMinimumSize(1, 1)
+        self.gesture.setFixedHeight(20)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(8, 38, 8, 6)
+        box.setSpacing(2)
+        box.addWidget(self.view, 1)
+        box.addWidget(self.gesture)
+
+
+HAND_JARVIS = ("El Jarvis'i yönetiyor. Avucunu göster, ışıklı imleç gelir. Kıstır bırak: basar. Kıstırıp sürükle ya da iki parmağını kaldırıp oynat: haberler kayar. "
+               "Avucunu hızla yukarı savur: liste akar. Yumruk: kartı tutar, taşır, savurur. İki yumruk: boyut. Hologramda yumruk çevirir, kıstırma parça çeker, "
+               "iki elle kıstırıp açmak katmanları ayırır. Fareyi yönetmek istersen: el fareyi yönetsin.")
+HAND_HELP = ("El kontrolü açık. Avucunu göster, sonra: işaret parmağı imleci gezdirir. Yumruk yap: pencereyi ya da paneli tutar, taşı, "
+             "elini açınca bırakır. Tutarken yana savur: yaslar. Yukarı ya da aşağı savur: diğer ekrana atar. İki yumruk: boyut. "
+             "Başparmak ve işaret: tıkla. İki parmak: kaydır. Işık masası açıkken yumruk hologramı döndürür; bir parçayı kıstırıp çekersen yerinden çıkar, iki elinle kıstırıp açarsan katman katman ayrılır.")
+
+
+class MainWindow(QMainWindow):
+    HOME, PRIVATE, VAULT = 0, 1, 2
+    fetched = pyqtSignal(str, object)
+
+    def __init__(self, core):
+        super().__init__()
+        self.core = core
+        room = QGuiApplication.primaryScreen().availableGeometry()       # görev çubuğunun altına taşmasın
+        wide, tall = min(1540, room.width()), min(900, room.height() - 34)
+        self.setGeometry(room.x() + (room.width() - wide) // 2, room.y() + 32 + (room.height() - 34 - tall) // 2, wide, tall)
+        self.setMinimumSize(1060, 700)
+        self.private = False
+        self.mic_state = "kapali"
+        self.work_state = "hazir"
+        self.aside = False
+        self.grabber, self.frame_glow, self.held = windows.Grabber(), GrabFrame(), None
+        self.pages = QStackedWidget()
+        for page in (self._home(), self._private(), self._vault()):
+            page.setObjectName("page")
+            self.pages.addWidget(page)
+        self.setCentralWidget(self.pages)
+        self._connect()
+        self.core_view.become(core.settings["kisilik"], instant=True)
+        self._dress(core.settings["kisilik"])
+        self.clock_timer = QTimer(self)
+        self.clock_timer.timeout.connect(self._clock)
+        self.clock_timer.start(1000)
+        self._clock()
+        self.notes_timer = QTimer(self, singleShot=True, interval=700)
+        self.notes_timer.timeout.connect(self._save_notes)
+        for key, slot in (("F4", self.toggle_mic), ("F5", self.core.stop_all), ("F6", self.toggle_hands), ("F7", self.toggle_camera), ("F11", self.full_screen),
+                          ("Esc", lambda: self.isFullScreen() and self.showNormal())):
+            QShortcut(QKeySequence(key), self, activated=slot)
+        self.input.setFocus()
+
+    # ---------------------------------------------------------- ana ekran
+    def _home(self):
+        self.hud = Hud()
+        self.core_view = CoreView(self.hud)
+        self.time_card = TimePanel(self.hud, "saat", "Zaman")
+        self.weather_card = WeatherPanel(self.hud, "hava", "")
+        self.system_card = SystemPanel(self.hud, "sistem", "Bilgisayar")
+        self.plan_card = PlanPanel(self.hud, "takvim", "Sırada")
+        self.chat_card = ChatPanel(self.hud)
+        self.news_card = NewsPanel(self.hud)
+        self.camera_card = CameraPanel(self.hud)
+        self.heads = [deck.Head(self.hud, "bas_sol", "Sol ekran"), deck.Head(self.hud, "bas_sag", "Sağ ekran")]
+        self.net_card, self.log_card = deck.NetPanel(self.hud, "ag", "İnternet"), deck.LogPanel(self.hud, "yapilan", "Yaptıklarım")
+        self.radar_card = deck.RadarPanel(self.hud, "radar", "Telefon radarı")
+        self.radar_card.source, self.radar_card.linked = self.core.radar, lambda: self.core.phone.connected
+        self.shop_card, self.globe_card = deck.ShopPanel(self.hud, "atolye", "Atölye"), deck.GlobePanel(self.hud, "dunya", "Dünya")
+        self.shop_card.chosen.connect(lambda: self.show_holo(True, "turbin"))
+        self.desks = [worktop.Worktop(self.hud), worktop.Worktop(self.hud)]
+        for n, (head, desk) in enumerate(zip(self.heads, self.desks)):
+            head.pressed.connect(lambda n=n: self.work_on(n, True))
+            desk.closed.connect(lambda n=n: self.work_on(n, False))
+            desk.trouble.connect(lambda words: self.show_message("bilgi", words))
+            desk.title.setText(("Sol" if n == 0 else "Sağ") + " çalışma ekranı")
+        self.holo = HoloView(self.hud)
+        self.holo.closed.connect(lambda: self.show_holo(False))
+        self.scan = ScanView(self.hud)
+        self.scan.closed.connect(self._end_scan)
+        self.core.over_holo = lambda: self.holo.isVisible() and (self.core.settings["el_hedef"] == "jarvis" or self.holo.underMouse())
+        self.camera_card.hide()
+        self.chat = self.chat_card.chat
+        self.panels = [self.time_card, self.weather_card, self.system_card, self.plan_card, self.chat_card, self.news_card, self.camera_card,
+                       self.net_card, self.radar_card, self.log_card, self.shop_card, self.globe_card, *self.heads]
+        self.live_cards = [self.radar_card, self.shop_card, self.globe_card]     # sürekli kımıldayanlar
+        self.deck_timer = QTimer(self)
+        self.deck_timer.timeout.connect(self._stir)
+        self.deck_timer.start(130)
+        for panel_ in self.panels:
+            panel_.drag.connect(self._panel_drag)
+        self.tabs = [Tab(self.hud, who, lambda _, i=who.id: self.core.submit(f"{i} gel")) for who in persona.ALL.values()]
+        self.brand, self.state_label, self.asked, self.caption = label("", "brand"), label("", "state"), label("", "asked"), label("", "caption", True)
+        for w in (self.brand, self.state_label, self.asked, self.caption):
+            w.setParent(self.hud)
+            w.setAlignment(Qt.AlignmentFlag.AlignVCenter if w in (self.brand, self.state_label) else
+                           Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.input = QLineEdit(self.hud)
+        self.input.setObjectName("command")
+        self.input.setPlaceholderText("Ne yapayım?")
+        self.input.setAccessibleName("Komut")
+        self.input.returnPressed.connect(self.send)
+        self.input.textChanged.connect(self._code_typed)
+        self.photo_button = button("Fotoğraf", self.pick_photo, "send")
+        self.photo_button.setToolTip("Fotoğraf gönder. Sürükleyip bırakabilir ya da Ctrl+V ile yapıştırabilirsin.")
+        self.photo_button.setParent(self.hud)
+        self.setAcceptDrops(True)
+        self.input.setAcceptDrops(False)     # dosya, yazı kutusuna değil pencereye düşsün
+        self.input.installEventFilter(self)
+        self.send_button = button("Gönder", self.send, "send")
+        self.send_button.setParent(self.hud)
+        self.more = QMenu(self)
+        self.mode_menu = self.more.addMenu("Modlar")
+        self.mode_menu.aboutToShow.connect(self._fill_modes)
+        self.card_menu = self.more.addMenu("Kartlar")
+        self.card_menu.aboutToShow.connect(self._fill_cards)
+        for row in (("Etrafı tara", lambda: self.core.submit("etrafı tara")), ("Hologram", lambda: self.show_holo(self.holo.isHidden())), ("Fotoğraf çek", lambda: self.core.submit("fotoğraf çek")),
+                            ("Görsel oluştur", self.open_draw), ("Dünya kameraları", self.open_cameras), None, ("Sustur\tF5", self.core.stop_all), ("Fotoğraf gönder", self.pick_photo),
+                            ("Kendine özellik ekle", self.open_skills), ("Fizik deneyi", lambda: self.core.submit("eğik atış deneyi")), ("Sağlık raporu", lambda: self.core.submit("sağlık raporu")),
+                            ("Çalışma ekranı", lambda: self.work_on(1, self.desks[1].isHidden())), ("Sade ekran, komuta masası", lambda: self.set_plain(not self.hud.plain)), ("Nöbet tut, bitir", lambda: self.core.submit("nöbeti bitir" if self.core.motion else "nöbet tut")), ("Ders yardımcısı aç, kapat", lambda: self.core.submit("ders yardımcısını " + ("kapat" if self.core.tutoring else "aç"))),
+                            ("Sesimi tanıt", self.open_teach), ("Yüzümü tanıt", self.open_face), ("İzinler", self.open_permissions), ("Güncellemeye bak", lambda: self.core.submit("güncelleme var mı")), ("Kartları topla", self.gather),
+                            ("Tam ekran\tF11", self.full_screen), ("Hakkında", self.open_about)):
+            self.more.addAction(*row) if row else self.more.addSeparator()
+        top = (("mic", "Mikrofon", self.toggle_mic, True), ("look", "Ekranı izle", self.toggle_watch, True),
+               ("camera", "Kamera", self.toggle_camera, True), ("hand", "El", self.toggle_hands, True), ("phone", "Telefon", self.open_phone, True),
+               ("meet", "Toplantı", self.open_meeting, False),
+               ("war", "Savaş", lambda: self.core.submit("savaş modunu başlat"), False), ("more", "Diğer", self._open_more, False),
+               ("settings", "Ayarlar", self.open_settings, False))
+        self.top = {key: TopItem(self.hud, words, slot, lamp) for key, words, slot, lamp in top}
+        dock = (("tara", "Tara", "etrafı tara"), ("masa", "Hologram", "hologramı aç"), ("cek", "Foto çek", "fotoğraf çek"),
+                ("gorsel", "Görsel", None), ("kameralar", "Kameralar", None)) if self.core.settings["sade"] else (("tara", "Tara", "etrafı tara"), ("masa", "Hologram", "hologramı aç"), ("deney", "Deney", "eğik atış deneyi"), ("cek", "Foto çek", "fotoğraf çek"),
+                ("gorsel", "Görsel", None), ("ders", "Ders", None), ("nobet", "Nöbet", None), ("saglik", "Sağlık", "sağlık raporu"))
+        own = {"gorsel": self.open_draw, "ders": lambda: self.core.submit("ders yardımcısını " + ("kapat" if self.core.tutoring else "aç")),
+               "kameralar": self.open_cameras, "nobet": lambda: self.core.submit("nöbeti bitir" if self.core.motion else "nöbet tut")}
+        self.buddy = Buddy(self.hud)
+        self.buddy.poked.connect(lambda: self.buddy.feel("salla"))
+        self.badge = logo.Badge(self.hud)
+        self.stream, self.pulse = cyber.Stream(self.hud, self.core_view), cyber.Pulse(self.hud, self.core_view)
+        self.stream.lower(), self.pulse.lower()
+        self.dock = [DockItem(self.hud, icon, words, (lambda _=False, c=say: self.core.submit(c)) if say else (lambda _=False, f=own[icon]: f())) for icon, words, say in dock]
+        self.hud.plain = self.core_view.plain = bool(self.core.settings["sade"])
+        self.core_view.vitals = lambda: self.system_card.values
+        self.hud.resized.connect(self._layout)
+        self.core_view.clicked.connect(self._orb)
+        self.core_view.turned.connect(self._dress)
+        return self.hud
+
+    def _layout(self):
+        h, w = self.hud.height(), self.hud.width()
+        gap, top, edge = hud.GAP, hud.TOP + 4, hud.EDGE
+        # üst çubuk
+        size = 12 if w >= 1300 else 11
+        x = w - edge + 10
+        for item in reversed(self.top.values()):
+            item.letter = size
+            wide = item.need(size)
+            x -= wide
+            item.setGeometry(x, hud.STRIP + 6, wide, 40)
+        self.hud.slim = self.hud.camera or not self.holo.isHidden() or not self.scan.isHidden()
+        self.brand.adjustSize()
+        self.badge.setGeometry(edge - 2, hud.STRIP + 6, 40, 40)
+        self.brand.setGeometry(edge + 48, hud.STRIP + 6, self.brand.width(), 40)
+        self.state_label.setGeometry(edge + self.brand.width() + 60, hud.STRIP + 7, max(0, x - edge - self.brand.width() - 68), 40)
+        # orta: karakterler, sahne, yazı kutusu
+        stage = self.hud.stage
+        sx, sw = stage.x(), stage.width()
+        each = min(118, (sw - 16) // 3)
+        for n, tab in enumerate(self.tabs):
+            tab.setGeometry(sx + (sw - 3 * each - 16) // 2 + n * (each + 8), top, each, 34)
+        bar, docked = self.hud.bar, self.hud.docked
+        each = min(DockItem.W + 14, (w - 2 * edge) // len(self.dock))
+        for n, item in enumerate(self.dock):
+            item.setVisible(docked)
+            item.setGeometry((w - each * len(self.dock)) // 2 + n * each, h - 14 - DockItem.H, each, DockItem.H)
+        left, line = (w - bar) // 2, self.hud.line
+        self.input.setGeometry(left, line, bar - 210, 46)
+        self.photo_button.setGeometry(left + bar - 202, line, 98, 46)
+        self.send_button.setGeometry(left + bar - 96, line, 96, 46)
+        words = max(200, min(bar, sw - 12))
+        self.caption.setGeometry((w - words) // 2, line - 84, words, 78)
+        self.asked.setGeometry((w - words) // 2, line - 110, words, 22)
+        top += 40
+        room = max(40, line - 114 - top)
+        if self.hud.camera:
+            cam_w = int(sw * .46)
+            cam_h = min(room, int(cam_w * .75) + 66)
+            camera = (sx, top + (room - cam_h) // 2, cam_w, cam_h)
+            core = QRect(sx + cam_w + gap, top, sw - cam_w - gap, room)
+        else:
+            camera = (sx, top, min(300, sw), 290)
+            core = QRect(sx, top, sw, room)
+        if not self.scan.isHidden():        # taranan görüntü de sahneyi alır
+            self.scan.setGeometry(core)
+            core = QRect(core.x(), core.y(), 1, 1)
+        elif not self.holo.isHidden():        # hologram sahneyi alır, çekirdek köşede küçülür
+            self.holo.setGeometry(core)
+            core = QRect(core.x(), core.y(), min(130, core.width() // 4), min(130, core.height() // 4))
+            self.core_view.raise_()
+        side = min(core.width(), core.height())
+        plain = self.scan.isHidden() and self.holo.isHidden()
+        self.buddy.setVisible(plain and not self.hud.plain and self.core.settings["kisilik"] == "jarvis" and sw >= 330 and room >= 260)
+        if self.buddy.isVisible() or plain:
+            tall = min(200, int(room * .42))
+            wide = int(tall * Buddy.W / Buddy.H)
+            self.buddy.setGeometry(sx + sw - wide + 8, top - 2, wide, tall)
+            self.buddy.raise_()
+        wings = plain and self.hud.plain and not self.hud.camera and self.core.settings["siber"]
+        if wings:                             # çekirdek biraz küçülür, iki yanına akan kod ve nabız sığar
+            side = min(side, int(sw * .61))
+        gap_ = (sw - side) // 2 - 22
+        wings = wings and gap_ >= 110 and room >= 300
+        self.stream.setVisible(wings), self.pulse.setVisible(wings)
+        if wings:
+            self.stream.setGeometry(sx + 18, top + 20, gap_, room - 34)
+            self.pulse.setGeometry(sx + sw - 18 - gap_, top + 20, gap_, room - 34)
+        self.core_view.setGeometry(core.center().x() - side // 2, core.center().y() - side // 2, side, side)
+        spots, wide = (deck.PLAIN, deck.SLIM_WIDE) if self.hud.plain else (deck.SLIM, deck.SLIM_WIDE) if self.hud.slim else (deck.FULL, deck.WIDE)
+        for card in self.panels:
+            if card is self.camera_card:
+                here = True
+            else:
+                here = card.name in spots and self.desks[spots[card.name][0]].isHidden()
+                if not card.floating and not card.moved:
+                    card.setVisible(here)
+            if card.floating:
+                continue
+            if card.moved:
+                card.move(max(0, min(w - card.width(), card.x())), max(0, min(h - 60, card.y())))
+            elif card is self.camera_card:
+                card.setGeometry(*camera)
+            elif here:
+                n, *box = spots[card.name]
+                card.lay(self.hud.spot(n, *box, wide, deck.TALL))
+        for n, desk in enumerate(self.desks):
+            if not desk.isHidden():
+                box = self.hud.screen(n).boundingRect().toAlignedRect()
+                desk.setGeometry(box.x(), box.y(), box.width(), min(box.height(), line - 10 - box.y()))
+                desk.raise_()
+        for card in self.panels:
+            if card.moved and not card.floating:
+                card.raise_()
+        self.hud.update()
+
+    def work_on(self, n, on):
+        """Yan ekranı çalışma ekranına çevirir ya da geri döndürür."""
+        desk = self.desks[n]
+        if on:
+            if self.pages.currentIndex() != self.HOME and not self.private:
+                self.pages.setCurrentIndex(self.HOME)
+            if not self.holo.isHidden() or not self.scan.isHidden():      # dar ekrana sığmaz, önce sahne boşalsın
+                self.holo.hide()
+                self.scan.hide()
+            desk.show()
+        else:
+            desk.shut()
+        self._layout()
+
+    def _side_action(self, what, side="sag", name=""):
+        n = 0 if side == "sol" else 1
+        if what == "kapat":
+            for k in ((n,) if side in ("sol", "sag") else (0, 1)):
+                self.work_on(k, False)
+            return
+        self.work_on(n, True)
+        if what == "al":
+            self.showNormal() if self.isMinimized() else None
+            QApplication.processEvents()          # yer hesabı için ekran bir kez yerleşsin
+            try:
+                self.desks[n].bring_named(name)
+                self.activateWindow()
+            except tools.ToolError as e:
+                self.show_message("bilgi", str(e))
+
+    def _stir(self):
+        """Kımıldayan kartları çizer; pencere görünmüyorsa hiçbir şey yapmaz."""
+        if self.isMinimized() or not self.isVisible():
+            return
+        for card in self.live_cards:
+            if card.isVisible():
+                card.update()
+
+    # -- sade ekran, kartlar
+    def set_plain(self, on):
+        """Sade ekranla iki yan ekranlı komuta masası arasında geçer."""
+        self.core.settings.update(sade=on)
+        self.hud.plain = self.core_view.plain = on
+        self.gather()
+        self.hud.repaint_all()
+
+    EXTRA = {"haber": (430, 380), "radar": (400, 400), "dunya": (400, 400), "ag": (420, 210), "atolye": (460, 320)}
+
+    def show_card(self, name, on=True):
+        """Sade ekranda yeri olmayan kartı sahnede açar; kapatınca kaldırır."""
+        card = next(c for c in self.panels if c.name == name)
+        if name not in self.EXTRA or not self.hud.plain:
+            return card
+        if on and card.isHidden():
+            wide, tall = self.EXTRA[name]
+            area, taken = self.hud.stage, sum(c.isVisible() and c.moved for c in self.panels)
+            if card.flat.isEmpty() or not card.moved:
+                card.tilt.setEnabled(False)
+                card.flat = QRect(0, 0, wide, tall).size()
+            card.resize(wide, tall)
+            card.moved = True
+            card.move(area.center().x() - wide // 2 + 34 * (taken % 5), hud.TOP + 60 + 34 * (taken % 5))
+            card.show()
+            card.raise_()
+        elif not on:
+            card.dock()
+            card.hide()
+            self._layout()
+        return card
+
+    def _fill_cards(self):
+        self.card_menu.clear()
+        names = {"haber": "Haberler", "radar": "Telefon radarı", "dunya": "Dünya", "ag": "İnternet", "atolye": "Atölye"}
+        for name, words in names.items():
+            card = next(c for c in self.panels if c.name == name)
+            act = self.card_menu.addAction(words, lambda n=name, c=card: self.show_card(n, c.isHidden()))
+            act.setCheckable(True)
+            act.setChecked(card.isVisible())
+
+    def first_run(self):
+        """İzinler bir kez sorulur. Gemini anahtarı istenmez; yoksa hazır komutlar yine çalışır."""
+        if not self.core.settings["izin_soruldu"]:
+            self.open_permissions()
+
+    def open_permissions(self):
+        waking = self.core.settings["uyandirma"]
+        self.sheet = dialog = guardian.PermissionDialog(self, self.core)
+
+        def saved():
+            s = self.core.settings
+            self._refresh_names()
+            self.core.watch_screen(s["izle_ekran"])
+            if s["uyandirma"] != waking:
+                self.core.set_waking(s["uyandirma"])
+            if s["telefon_acik"] and not self.core.phone.running:
+                try:
+                    self.core.phone.start()
+                except OSError as e:
+                    print("Telefon bağlantısı açılamadı:", e)
+            elif not s["telefon_acik"]:
+                self.core.phone.stop()
+            if dialog.wants != (s["yuz_takip"], s["yuz_kilit"], s["yuz_yok"]) and any((*dialog.wants[:2], s["yuz_takip"], s["yuz_kilit"])):
+                self.core.set_face(*dialog.wants)
+        dialog.accepted.connect(saved)
+        dialog.open()
+
+    def open_face(self):
+        self.sheet = dialog = guardian.FaceDialog(self, self.core)
+        dialog.accepted.connect(lambda: self.core.reply("Yüzünü tanıdım. " + ("Kilit açık." if self.core.settings["yuz_kilit"] else "Seni takip ediyorum.")))
+        dialog.open()
+
+    def open_cameras(self, place="Londra"):
+        self.wall = guardian.CameraWall(self, place if isinstance(place, str) else "Londra")
+        self.wall.show()
+
+    def _bar(self, on):
+        """Yüz kilidi: bütün ekranları örter ya da açar."""
+        if on:
+            for w in QApplication.topLevelWidgets():       # açık pencere örtünün önünde kalmasın
+                if isinstance(w, QDialog) and w.isVisible() and w.isModal():
+                    w.reject()
+            self.lock_cover.show(self.core.settings["kullanici_adi"])
+        else:
+            self.lock_cover.hide()
+
+    def boot(self):
+        """Açılış gösterisi; gerçek durumu yazar."""
+        c = self.core
+        self.intro = rings.Boot(self.centralWidget(), Skin.now, hud.ink, c.name, lambda: [
+            ("Ses", c.settings["konusma_acik"]), ("Mikrofon", c.listening), ("Zekâ", c.brain.ready), ("Kamera tepkileri", c.settings["tepki"]), ("Telefon", c.settings["telefon_acik"])])
+        self.intro.setGeometry(self.centralWidget().rect())
+        self.intro.done.connect(self.input.setFocus)
+        self.intro.done.connect(self.first_run)
+        self.intro.show()
+        self.intro.raise_()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if getattr(self, "intro", None):
+            self.intro.setGeometry(self.centralWidget().rect())
+
+    def _did(self, name, detail, good):
+        self.log_card.add(name, detail, good)
+
+    def _fill_modes(self):
+        self.mode_menu.clear()
+        for name in [*self.core.modes.all(), "normal"]:
+            self.mode_menu.addAction(name.capitalize(), lambda n=name: self.core.submit(f"{n} modunu aç" if n != "normal" else "normal mod"))
+        self.mode_menu.addSeparator()
+        self.mode_menu.addAction("Yeni mod ekle", lambda: (self.input.setText("çizim modu ekle: sesi 20 yap, Paint'i aç"), self.input.setFocus()))
+
+    def _open_more(self):
+        item = self.top["more"]
+        self.more.popup(item.mapToGlobal(QPoint(0, item.height())))
+
+    def _dress(self, who):
+        """Renkleri karaktere (özel modda yeşile) çevirir."""
+        Skin.use(who, PRIVATE_MAIN if self.private else None)
+        s = Skin.now
+        QApplication.instance().setStyleSheet(STYLE % {"accent": s.main, **{k: getattr(s, k) for k in ("bg", "card", "line", "text", "dim")}})
+        for tab in self.tabs:
+            tab.active = tab.who.id == who
+        self._refresh_names()
+        self.hud.repaint_all()
+
+    def _marks(self, rows):
+        self.globe_card.marks = self.core_view.marks = [(q["buyukluk"], q["enlem"], q["boylam"]) for q in rows[:25]]
+        if rows:
+            self.core_view.look_at(rows[0]["enlem"], rows[0]["boylam"])
+
+    def open_phone(self):
+        PhoneDialog(self, self.core).exec()
+        self.top["phone"].set("Telefon", self.core.phone.running)
+
+    def open_meeting(self):
+        self.input.setText("Toplantı yapın: ")
+        self.input.setFocus()
+
+    def gather(self):
+        self._seat(*self.panels)
+
+    def _seat(self, *cards):
+        """Kartları kendi yerlerine oturtur."""
+        for card in cards:
+            shown = card.isVisible()
+            card.dock()
+            card.setVisible(shown and (card is not self.camera_card or self.core.hands.running))
+        self.hud.camera = self.core.hands.running and self.camera_card.isVisible()
+        self._layout()
+
+    def full_screen(self):
+        self.showNormal() if self.isFullScreen() else self.showFullScreen()
+
+    def _orb(self):
+        """Küreye dokun: konuşuyorsa sustur, mikrofon kapalıysa bir kez dinle."""
+        if self.work_state != "hazir" or self.core.listening:
+            self.core.stop_all()
+        else:
+            self.core.listener.start(once=True)
+
+    # -- sürekli görme ve fotoğraf
+    def toggle_watch(self):
+        self.set_watch(not (self.core.settings["izle_ekran"] and self.core.live.active))
+
+    def set_watch(self, on):
+        self.core.watch_screen(on)
+        if on and not self.core.live.active:
+            if not self.core.can_live:
+                self.show_message("bilgi", "Ekranını sürekli görmem için canlı konuşma gerekiyor. Ayarlar'dan aç.")
+            else:
+                if self.core.listening:
+                    self.core.mic_off()
+                self.toggle_mic()
+        self._show_state()
+
+    def pick_photo(self):
+        from PyQt6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(self, "Fotoğraf seç", str(tools.special_folder("resimler") or ""),
+                                              "Fotoğraflar (" + " ".join("*" + x for x in PHOTOS) + ")")
+        if path:
+            self._send_photo(path)
+
+    def _send_photo(self, source):
+        """Yazı kutusunda bir şey varsa fotoğrafla birlikte sorulur."""
+        text = self.input.text()
+        self.input.clear()
+        self.core.send_photo(source, text)
+
+    def eventFilter(self, target, event):
+        if target is self.input and event.type() == event.Type.KeyPress and event.matches(QKeySequence.StandardKey.Paste):
+            clip = QApplication.clipboard()
+            files = [u.toLocalFile() for u in clip.mimeData().urls() if u.toLocalFile().lower().endswith(PHOTOS)]
+            if files:
+                self._send_photo(files[0])
+                return True
+            if clip.mimeData().hasImage() and not clip.mimeData().hasText():
+                store = QBuffer()
+                store.open(QBuffer.OpenModeFlag.WriteOnly)
+                clip.image().save(store, "PNG")
+                self._send_photo(bytes(store.data()))
+                return True
+        return super().eventFilter(target, event)
+
+    def dragEnterEvent(self, event):
+        if any(u.toLocalFile().lower().endswith(PHOTOS) for u in event.mimeData().urls()):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        files = [u.toLocalFile() for u in event.mimeData().urls() if u.toLocalFile().lower().endswith(PHOTOS)]
+        if files:
+            event.acceptProposedAction()
+            QTimer.singleShot(0, lambda: self._send_photo(files[0]))
+
+    def _show_picture(self, data):
+        self.chat.append(f'<p><img src="data:image/jpeg;base64,{base64.b64encode(data).decode()}" width="200"></p>')
+
+    # -- hava, haber, takvim: arka planda yenilenir
+    def start_info(self):
+        if self.core.settings["kamera_hep"] and not self.core.camera_watch:
+            self.toggle_camera()
+        self.info_timer = QTimer(self)
+        self.info_timer.timeout.connect(self.refresh_info)
+        self.info_timer.start(600_000)
+        self.core.radar.start()
+        self.refresh_info()
+
+    def refresh_info(self):
+        city = self.core.settings["sehir"]
+
+        def work():
+            jobs = [("deprem", world.quakes), ("haber", lambda: tools.news_items(20))] + ([("hava", lambda: tools.weather(city))] if city else [])
+            for name, job in jobs:
+                try:
+                    self.fetched.emit(name, job())
+                except tools.ToolError as e:
+                    self.fetched.emit(name + "_yok", str(e))
+        threading.Thread(target=work, daemon=True, name="bilgi").start()
+
+    def _fetched(self, name, data):
+        if name == "haber":
+            self.news_card.fill(data)
+        elif name == "deprem":
+            self._marks(data)
+        elif name == "deprem_yok":
+            pass
+        elif name == "haber_yok":
+            self.news_card.fill([(data, "")])
+        elif name == "hava":
+            card = self.weather_card
+            found = re.match(r"(.+?) şu an (-?\d+) derece, (.+?)\.\s*(.*)", data)
+            if found:
+                card.city, card.primary = found[1], f"{found[2]}°"
+                felt, span = re.search(r"Hissedilen (-?\d+)", found[4]), re.search(r"en düşük (-?\d+), en yüksek (-?\d+)", found[4])
+                card.details = [found[3].capitalize()] + ([f"hissedilen {felt[1]}°"] if felt else [])
+                card.span = span and (int(found[2]), int(span[1]), int(span[2]))
+            card.update()
+            asked = self.core.settings["sehir"]
+            self.globe_card.spot, self.globe_card.city = tools.city_spot.get(asked), card.city or asked.capitalize()
+        else:
+            self.weather_card.details = [data]
+            self.weather_card.update()
+
+    def _private(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(60, 46, 60, 40)
+        box.setSpacing(16)
+        self.welcome = label("", "title")
+        self.kerem_card = button("", self.open_vault, "card")
+        self.secret = button("İz bırakmayan sohbet: kapalı", self.toggle_secret, "card", checkable=True)
+        box.addWidget(self.welcome)
+        box.addWidget(label("Özel mod açık. Buradan çıkınca her şey yeniden kilitlenir.", "dim"))
+        box.addSpacing(14)
+        cards = (self.kerem_card, button("Günlük brifing\nHava, haberler, bilgisayarın", self.briefing, "card"), self.secret,
+                 button("Ana ekrana geç\nÖzel mod açık kalır", lambda: self.pages.setCurrentIndex(self.HOME), "card"))
+        grid = QGridLayout()
+        grid.setSpacing(16)
+        for i, card in enumerate(cards):
+            card.setMinimumHeight(120)
+            grid.addWidget(card, i // 2, i % 2)
+        box.addLayout(grid)
+        self.toggle_secret()
+        box.addStretch()
+        box.addWidget(button("Kilitle ve çık", self.lock), alignment=Qt.AlignmentFlag.AlignRight)
+        return page
+
+    def _vault(self):
+        page = QWidget()
+        self.history = QTextBrowser()
+        self.history.setOpenLinks(False)
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText("Geçmişte ara")
+        self.filter.textChanged.connect(self._show_history)
+        self.notes = QPlainTextEdit()
+        self.notes.setPlaceholderText("Buraya yazdıkların kendiliğinden ve şifreli kaydedilir.")
+        self.notes.textChanged.connect(lambda: self.notes_timer.start())
+        self.memories = QListWidget()
+        tabs = QTabWidget()
+
+        def tab(title, *widgets):
+            w = QWidget()
+            inner = QVBoxLayout(w)
+            inner.setContentsMargins(0, 14, 0, 0)
+            for x in widgets:
+                inner.addWidget(x)
+            tabs.addTab(w, title)
+
+        tab("Yaptıklarımız", self.filter, self.history, button("Geçmişi temizle", self.clear_history))
+        tab("Notlarım", self.notes)
+        tab("Benim hakkımda bildiklerin", self.memories, button("Seçileni unut", self.forget))
+        box = QVBoxLayout(page)
+        box.setContentsMargins(60, 40, 60, 40)
+        head = QHBoxLayout()
+        self.vault_title = label("", "title")
+        head.addWidget(self.vault_title)
+        head.addStretch()
+        head.addWidget(button("Geri", self.leave_vault))
+        head.addWidget(button("Kilitle ve çık", self.lock))
+        box.addLayout(head)
+        box.addWidget(tabs, 1)
+        return page
+
+    # ---------------------------------------------------------- bağlantılar
+    def _connect(self):
+        c = self.core
+        c.said.connect(self.show_message)
+        c.state.connect(self._work_state)
+        c.level.connect(lambda v: setattr(self.core_view, "level", v))
+        c.voice.connect(lambda v: setattr(self.core_view, "voice", max(v, self.core_view.voice)))
+        c.mic.connect(self._mic_state)
+        c.frame.connect(self._frame)
+        c.camera.connect(self._camera_state)
+        c.grab.connect(self._grab)
+        c.own_window.connect(self._own_window)
+        c.step_aside.connect(self._step_aside)
+        c.ui.connect(self._ui_action)
+        c.ask_confirm.connect(self._confirm)
+        c.unlock.connect(self.unlock)
+        c.stage.connect(self.core_view.become)
+        c.marks.connect(self._marks)
+        c.picture_in.connect(self._show_picture)
+        c.model_in.connect(self._show_model)
+        self.lock_cover = guardian.Lock(c.open_lock)
+        c.barred.connect(self._bar)
+        c.gaze.connect(self.core_view.face_at)
+        c.trial.connect(self._show_trial)
+        c.scanned.connect(self._show_scan)
+        self.pilot = HandPilot(self)
+        c.pilot.connect(self.pilot.act)
+        c.mood.connect(self.buddy.feel)
+        c.level.connect(lambda v: setattr(self.buddy, "level", v))
+        c.did.connect(self._did)
+        c.noted.connect(lambda line: self.vault_open and self.notes.appendPlainText(line))
+        self.fetched.connect(self._fetched)
+        self._show_state()
+
+    def _refresh_names(self):
+        user, name = self.core.settings["kullanici_adi"], self.core.name
+        self.setWindowTitle(name)
+        self.brand.setText(hud.cased(name))
+        self._layout()
+        self.welcome.setText(f"Hoş geldin {user}")
+        self.kerem_card.setText(f"{user}\nYaptıklarımız ve notların, şifreli")
+        self.vault_title.setText(user)
+
+    def _clock(self):
+        self.system_card.refresh()
+        self.net_card.refresh()
+        self.log_card.watch(self.system_card.values)
+        from .agenda import when_text
+        now = self.core.agenda.clock()
+        self.plan_card.events = [(when_text(at, now), name) for at, name in self.core.agenda.upcoming()[:6]]
+        self.plan_card.timer = self.core.timers.next()
+        for card in (self.time_card, self.system_card, self.plan_card):  # ötekiler kendi verisi değişince çizilir
+            card.update()
+        self.top["phone"].set("Telefon", self.core.phone.running, hud.GOOD if self.core.phone.connected else None)
+
+    # ---------------------------------------------------------- konuşma
+    def send(self):
+        text = self.input.text()
+        self.input.clear()
+        self.core.submit(text)
+
+    def _code_typed(self, text):
+        # 1136 yazıldığı anda, Enter'a basmadan açılır.
+        if text.isdigit() and not self.core.pins.wait_seconds("ozel") and self.core.pins.matches("ozel", text):
+            self.input.clear()
+            self.unlock()
+
+    def show_message(self, who, text):
+        if who == "asistan":
+            who = self.core.settings["kisilik"]
+        dim = Skin.now.dim
+        if who in persona.ALL:
+            self.buddy.hear(text)
+            title, color = persona.ALL[who].name if who != "jarvis" else self.core.settings["asistan_adi"], persona.ALL[who].main
+            self.caption.setText(text if len(text) < 150 else text[:147].rsplit(" ", 1)[0] + "…")
+        else:
+            title, color = self.core.settings["kullanici_adi"], Skin.now.dim
+            if who == "sen":
+                self.asked.setText(text if len(text) < 80 else text[:77] + "…")
+                self.caption.clear()
+        body = html.escape(text).replace("\n", "<br>")
+        if who == "bilgi":
+            self.chat.append(f'<p style="color:{dim}">{body}</p>')
+        else:
+            self.chat.append(f'<p><span style="color:{color}; font-size:12px; font-weight:600">{html.escape(hud.cased(title))}</span><br>{body}</p>')
+        bar = self.chat.verticalScrollBar()
+        QTimer.singleShot(0, lambda: bar.setValue(bar.maximum()))   # yeni satır yerleştikten sonra
+
+    def _work_state(self, state):
+        self.work_state = state
+        if state == "hazir" and self.aside:  # ekrana bakmak için çekilmişti
+            self.aside = False
+            self.showNormal()
+        self._show_state()
+
+    def _mic_state(self, state):
+        if state in ("bekliyor", "bitti"):      # açma sözü beklemesi: mikrofon yine kapalı görünür
+            self._show_state()
+            return
+        self.mic_state = state
+        if state == "kapali":
+            self.core.wait_wake()
+        if state == "kapali" and self.core.settings["surekli_dinle"] and not self.core.listening:
+            self.core.settings.update(surekli_dinle=False)
+        self._show_state()
+
+    def _show_state(self):
+        state = self.work_state if self.work_state != "hazir" or self.mic_state == "kapali" else self.mic_state
+        self.core_view.state = self.buddy.state = state
+        words = STATES[state]
+        if state == "dinliyor" and not self.core.live.active and not self.core.listener._once:
+            words = f"“{self.core.name}” de, seni dinliyorum"
+        if state == "hazir" and self.core.wake.ready:
+            words = "Mikrofon kapalı"
+        self.state_label.setText(hud.cased(words))
+        on = self.mic_state != "kapali"
+        self.top["mic"].set("Mikrofon", on)
+        self.top["look"].set("Ekranı izle", self.core.live.active and self.core.settings["izle_ekran"])
+
+    def toggle_mic(self):
+        if self.core.listening:
+            self.core.settings.update(surekli_dinle=False)
+            self.core.mic_off()
+            return
+        if self.core.can_live and not self.core.settings["canli_izin"]:
+            yes = ConfirmDialog(self, LIVE_ASK).exec()
+            self.core.settings.update(**({"canli_izin": True} if yes else {"canli_ses": False}))
+        self.core.settings.update(surekli_dinle=True)
+        self.core.mic_on()
+
+    # ---------------------------------------------------------- ışık masası
+    def show_holo(self, on, model=None):
+        if on:
+            self.scan.hide()
+        self.holo.open(model) if on else self.holo.hide()
+        self._layout()
+
+    def _show_model(self, found):
+        """Fotoğraftan çıkan model: masaya gelir, el kontrolü de açılır."""
+        if self.pages.currentIndex() != self.HOME and not self.private:
+            self.pages.setCurrentIndex(self.HOME)
+        self.scan.hide()
+        self.holo.open_photo(*found)
+        self._layout()
+        if not (self.core.hands.running and self.core.hands.tracking):
+            self.toggle_hands()
+
+    def _show_trial(self, found):
+        """Fizik deneyi: el kontrolünü açmadan masaya gelir."""
+        if self.pages.currentIndex() != self.HOME and not self.private:
+            self.pages.setCurrentIndex(self.HOME)
+        self.scan.hide()
+        self.holo.open_photo(*found)
+        self.holo.yaw, self.holo.pitch = .25, .18
+        self._layout()
+
+    def _show_scan(self, found):
+        if self.pages.currentIndex() != self.HOME and not self.private:
+            self.pages.setCurrentIndex(self.HOME)
+        self.holo.hide()
+        self.scan.open(*found)
+        self._layout()
+
+    def _end_scan(self):
+        self.scan.hide()
+        self._layout()
+
+    def _holo_action(self, action, model):
+        if action == "kapat":
+            self.show_holo(False)
+            return
+        if self.pages.currentIndex() != self.HOME and not self.private:
+            self.pages.setCurrentIndex(self.HOME)
+        self.show_holo(True, model or None)
+        if action in ("ayir", "birlestir"):
+            self.holo.split(action == "ayir")
+        elif action in ("buyut", "kucult"):
+            self.holo.scale(1.35 if action == "buyut" else 1 / 1.35)
+        elif action == "sonraki":
+            self.holo.step(1)
+        elif action.startswith("katman-"):
+            self.holo.show_layer(action[7:])
+
+    # ---------------------------------------------------------- kamera
+    def _camera_on(self, tracking):
+        if not self.core.hands.running:
+            self.camera_card.gesture.setText("Kamera açılıyor…")
+            self.camera_card.view.clear()
+        self.core.hands.start(tracking)
+        self._camera_state(True)
+
+    def toggle_camera(self):
+        """Jarvis'in seni görmesi."""
+        self.core.camera_watch = not self.core.camera_watch
+        if self.core.camera_watch:
+            self._camera_on(False)
+            if not self.core.live.active:
+                self.show_message("bilgi", "Kamera açık. Mikrofonu da açarsan seni sürekli görürüm.")
+        elif self.core.hands.tracking:
+            self._camera_state(self.core.hands.running)
+        else:
+            self.core.hands.stop()
+
+    def toggle_hands(self):
+        """El hareketleriyle kumanda."""
+        hands = self.core.hands
+        if hands.running and hands.tracking:
+            hands.tracking = False
+            if self.core.camera_watch:
+                self._camera_state(True)
+            else:
+                hands.stop()
+        else:
+            mine = self.core.settings["el_hedef"] == "jarvis"
+            self.show_message("bilgi", HAND_JARVIS if mine else HAND_HELP)
+            if mine and self.isMinimized():
+                self.showNormal()
+            self.core.hand_screen = None
+            self._camera_on(True)
+
+    def _camera_state(self, on):
+        if not on:
+            self.core.camera_watch = False
+        self.top["hand"].set("El", on and self.core.hands.tracking)
+        self.top["camera"].set("Kamera", on and self.core.camera_watch)
+        self.camera_card.setVisible(on)
+        self.hud.camera = on and not self.camera_card.floating and not self.camera_card.moved
+        if not on or not self.core.hands.tracking:
+            self.pilot.off()
+        if not on:
+            self._grab(("dusur", 0, 0))
+        self._layout()
+
+    def _frame(self, image, text):
+        if not self.camera_card.isVisible():
+            return
+        h, w, _ = image.shape
+        view = self.camera_card.view
+        view.setPixmap(QPixmap.fromImage(QImage(image.data, w, h, w * 3, QImage.Format.Format_RGB888)).scaled(
+            view.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        self.camera_card.gesture.setText(text)
+
+    # ---------------------------------------------------------- pencere ve panel taşıma
+    @staticmethod
+    def _logical(x, y) -> QPoint:
+        """Fiziksel pikselden Qt koordinatına."""
+        for s in QGuiApplication.screens():
+            g, k = s.geometry(), s.devicePixelRatio()
+            dx, dy = x - g.x(), y - g.y()
+            if 0 <= dx < g.width() * k and 0 <= dy < g.height() * k:
+                return QPoint(round(g.x() + dx / k), round(g.y() + dy / k))
+        return QCursor.pos()
+
+    def _target(self, x, y):
+        """Noktadaki pencere: (hwnd, boyutu koru, panel). Kendi panellerimiz tutulunca pencereden ayrılır."""
+        widget = QApplication.widgetAt(self._logical(x, y))
+        if widget is None:
+            return windows.root_at(x, y), False, None
+        card = widget
+        while card is not None and not isinstance(card, Panel):
+            card = card.parentWidget()
+        if card is not None:
+            card.float_out()
+            return int(card.winId()), True, card
+        if widget.window() is self and self.isFullScreen():
+            self.showNormal()
+        return int(widget.window().winId()), widget.window() is not self, None
+
+    def _grab(self, event):
+        name, *args = event
+        upper = int(self.core.settings["ust_ekran"])
+        try:
+            if name in ("tut", "savur") and self._over_holo(*args[-2:]):
+                if name == "tut":
+                    self.holo.take(*args)
+                else:
+                    self.holo.step(args[0])
+            elif name == "katman":
+                self.holo.peel(args[0] * 2.4)
+            elif self.holo.held and name in ("tasi", "boyut", "dusur"):
+                {"tasi": self.holo.drag, "boyut": self.holo.spread, "dusur": self.holo.drop}[name](*args)
+            elif name == "tut":
+                hwnd, keep, self.held = self._target(*args)
+                if hwnd:
+                    self.grabber.grab(hwnd, *args, keep)
+            elif name == "tasi":
+                self.grabber.move(*args)
+            elif name == "boyut":
+                self.grabber.size(*args)
+            elif name == "dusur":
+                thrown = windows.fling(*args)
+                screen = self.grabber.drop(*args, upper)
+                if screen:
+                    self.core.hand_screen = screen
+                if self.held and not thrown:
+                    self._settle(self.held)
+                self.held = None
+            elif name == "savur":
+                hwnd, keep, _ = self._target(*args[1:])
+                if hwnd:
+                    self.core.hand_screen = windows.place(hwnd, "sag" if args[0] > 0 else "sol", upper, keep)
+        except tools.ToolError as e:
+            self.show_message("bilgi", str(e))
+        self.frame_glow.follow(self.grabber.rect())
+
+    def _over_holo(self, x, y) -> bool:
+        return self.holo.isVisible() and QApplication.widgetAt(self._logical(x, y)) is self.holo
+
+    def _settle(self, card):
+        """Bırakılan panel Jarvis penceresinin üstündeyse oraya yerleşir."""
+        inside = self.hud.rect().contains(self.hud.mapFromGlobal(card.geometry().center()))
+        if inside and self.isVisible() and not self.isMinimized() and self.pages.currentIndex() == self.HOME:
+            card.dock(self.hud.mapFromGlobal(card.pos()))
+
+    def _panel_drag(self, card, step):
+        """Fareyle başlıktan taşıma."""
+        if step == "eve":
+            self._seat(card)
+        elif step == "tut":
+            card.raise_()
+            self.drag_from, self.drag_start, self.dragged = QCursor.pos() - card.pos(), QCursor.pos(), False
+        elif step == "tasi":
+            if not self.dragged and (QCursor.pos() - self.drag_start).manhattanLength() < QApplication.startDragDistance():
+                return               # tıklarken elin titremesi taşıma sayılmaz
+            self.dragged = True
+            card.move(QCursor.pos() - self.drag_from)
+            card.moved = True
+        elif not self.dragged:
+            pass
+        elif card.floating:
+            self._settle(card)
+        elif card.moved:
+            if self.hud.rect().contains(card.geometry().center()):
+                card.dock(card.pos())
+            else:
+                card.float_out()
+
+    def _own_window(self, action):
+        try:
+            if action == "kucult":
+                self.showMinimized()
+                return
+            if self.isFullScreen():
+                self.showNormal()
+            windows.place(int(self.winId()), action, int(self.core.settings["ust_ekran"]))
+        except tools.ToolError as e:
+            self.show_message("bilgi", str(e))
+
+    def _step_aside(self, request):
+        """Bakılacak ekranda Jarvis varsa diğer ekrana geçer; tek ekranda iş bitene kadar küçülür."""
+        screen, done = request
+        try:
+            me = int(self.winId())
+            if self.isVisible() and not self.isMinimized() and windows.screen_of(me).no == screen.no:
+                if len(windows.screens()) > 1:
+                    if self.isFullScreen():
+                        self.showNormal()
+                    windows.place(me, "diger")
+                else:
+                    self.aside = True
+                    self.showMinimized()
+        except tools.ToolError as e:
+            print("Kenara çekilemedi:", e)
+        finally:
+            done.set()
+
+    def open_about(self):
+        AboutDialog(self, self.core.name.title()).exec()
+
+    def open_draw(self):
+        self.input.setText("Görsel oluştur: ")
+        self.input.setFocus()
+
+    def open_teach(self):
+        VoiceDialog(self, self.core).exec()
+        self._show_state()
+
+    def open_skills(self):
+        SkillsDialog(self, self.core).exec()
+
+    def _ui_action(self, action):
+        hands = self.core.hands
+        if action.startswith("holo:"):
+            self._holo_action(*action.split(":")[1:])
+        elif action == "kamera_ac":
+            if not self.core.camera_watch:
+                self.toggle_camera()
+        elif action == "kamera_kapat":
+            hands.stop()
+        elif action == "nobet_ac":
+            self._camera_on(False)
+        elif action == "nobet_kapat":
+            if not self.core.camera_watch and not hands.tracking:
+                hands.stop()
+        elif action == "acil":
+            hands.stop()
+            self.core.settings.update(surekli_dinle=False)
+            self.core.mic_off()
+            self._end_scan()
+            if self.private:
+                self.lock()
+        elif action in ("el_ac", "el_kapat"):
+            if (hands.running and hands.tracking) != (action == "el_ac"):
+                self.toggle_hands()
+        elif action in ("izle_ac", "izle_kapat"):
+            self.set_watch(action == "izle_ac")
+        elif action == "foto_sec":
+            QTimer.singleShot(0, self.pick_photo)
+        elif action == "hakkinda":
+            QTimer.singleShot(0, self.open_about)
+        elif action == "ses_tanit":
+            QTimer.singleShot(0, self.open_teach)
+        elif action == "mik_ac":
+            if not self.core.listening:
+                self.toggle_mic()
+        elif action == "mik_kapat":
+            self.core.settings.update(surekli_dinle=False)
+            self.core.mic_off()
+        elif action == "sus":
+            self.core.stop_all()
+        elif action == "cik":
+            QTimer.singleShot(1800, self.close)     # "Görüşürüz" duyulsun
+        elif action.startswith("yan:"):
+            self._side_action(*action.split(":", 3)[1:])
+        elif action == "one_gel":
+            self.come_forward()
+        elif action == "radar":
+            self.core.radar.start()
+            self.show_card("radar").highlight()
+        elif action.startswith("kart:"):
+            _, name, act = action.split(":")
+            if act == "kapat" and self.hud.plain:
+                self.show_card(name, False)
+                return
+            card = self.show_card(name) if act != "yerine" else next(c for c in self.panels if c.name == name)
+            if act == "yerine":
+                self._seat(card)
+            elif card.isVisible():
+                card.float_out() if act == "ayir" else card.enlarge(act == "buyut")
+        elif action == "panel_topla":
+            self.gather()
+        elif action == "izinler":
+            QTimer.singleShot(0, self.open_permissions)
+        elif action == "yuz_tanit":
+            QTimer.singleShot(0, self.open_face)
+        elif action.startswith("kameralar:"):
+            QTimer.singleShot(0, lambda: self.open_cameras(action.split(":")[1]))
+        elif action.startswith("siber:"):
+            self.core.settings.update(siber=action.endswith("ac"))
+            self.hud.repaint_all()
+            self._layout()
+        elif action in ("sade", "masa"):
+            self.set_plain(action == "sade")
+        elif action == "tam_ekran":
+            self.full_screen()
+        elif action == "telefon":
+            QTimer.singleShot(0, self.open_phone)
+        elif action == "odak_haber":
+            self.show_card("haber").highlight()
+            self.refresh_info()
+
+    def _confirm(self, question, box):
+        dialog = ConfirmDialog(self, question)
+        timer = QTimer(dialog)
+        timer.timeout.connect(lambda: box.get("expired") and dialog.reject())
+        timer.start(500)
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        box["answer"] = dialog.exec() == QDialog.DialogCode.Accepted
+        box["event"].set()
+
+    def open_settings(self):
+        s = self.core.settings
+        before = (s["sehir"], s["canli_ses"], s["canli_ses_adi"])
+        if SettingsDialog(self, self.core).exec():
+            self.core.watch_screen(s["izle_ekran"])
+            self.core.wait_wake() if s["sesle_ac"] else self.core.wake.stop()
+            self._refresh_names()
+            if s["sehir"] != before[0]:
+                self.refresh_info()
+            if self.core.listening and (s["canli_ses"], s["canli_ses_adi"]) != before[1:]:
+                self.core.mic_off()
+                self.toggle_mic()
+            self._show_state()
+
+    # ---------------------------------------------------------- özel mod
+    def unlock(self):
+        self.private = True
+        self._dress(self.core.settings["kisilik"])
+        self.pages.setCurrentIndex(self.PRIVATE)
+        self.core.speaker.say(f"Hoş geldin {self.core.settings['kullanici_adi']}. Özel mod açık.")
+
+    def lock(self):
+        self._save_notes()
+        self._clear_vault()
+        self.secret.setChecked(False)
+        self.toggle_secret()
+        self.private = False
+        self._dress(self.core.settings["kisilik"])
+        self.pages.setCurrentIndex(self.HOME)
+        self.input.setFocus()
+
+    def open_vault(self):
+        if PinDialog(self, self.core.pins, "kerem", self.core.settings["kullanici_adi"]).exec():
+            self.notes.blockSignals(True)
+            self.notes.setPlainText(self.core.vault.get("notlar"))
+            self.notes.blockSignals(False)
+            self.vault_open = True
+            self._show_history()
+            self.memories.clear()
+            self.memories.addItems(self.core.vault.get("hatiralar"))
+            self.pages.setCurrentIndex(self.VAULT)
+
+    vault_open = False
+
+    def leave_vault(self):
+        self._save_notes()
+        self._clear_vault()
+        self.pages.setCurrentIndex(self.PRIVATE)
+
+    def _clear_vault(self):
+        self.vault_open = False
+        self.notes_timer.stop()
+        self.notes.blockSignals(True)
+        self.notes.clear()
+        self.notes.blockSignals(False)
+        self.filter.clear()
+        self.history.clear()
+        self.memories.clear()
+
+    def _save_notes(self):
+        if self.vault_open and self.notes.toPlainText() != self.core.vault.get("notlar"):
+            self.core.vault.set("notlar", self.notes.toPlainText())
+
+    def _show_history(self):
+        if not self.vault_open:
+            return
+        from .tools import fold
+        want = fold(self.filter.text())
+        rows = [h for h in reversed(self.core.vault.get("gecmis")) if want in fold(h["komut"] + " " + h["sonuc"])]
+        self.history.setHtml("".join(
+            f'<p><span style="color:{Skin.now.dim}">{h["zaman"]}</span><br><b>{html.escape(h["komut"])}</b><br>'
+            f'{html.escape(h["sonuc"])}</p>' for h in rows) or "<p>Henüz bir şey yok. Birlikte yaptıkların burada görünecek.</p>")
+
+    def clear_history(self):
+        if ConfirmDialog(self, "Bütün geçmiş silinecek. Bu geri alınamaz.").exec():
+            self.core.vault.set("gecmis", [])
+            self._show_history()
+
+    def forget(self):
+        row = self.memories.currentRow()
+        if row >= 0:
+            self.memories.takeItem(row)
+            self.core.vault.set("hatiralar", [self.memories.item(i).text() for i in range(self.memories.count())])
+
+    def toggle_secret(self):
+        on = self.secret.isChecked()
+        self.secret.setText("İz bırakmayan sohbet: açık\nGeçmişe hiçbir şey yazılmıyor" if on else
+                            "İz bırakmayan sohbet: kapalı\nAçarsan geçmişe hiçbir şey yazılmaz")
+        if self.core.private_chat and not on:
+            self.chat.clear()
+        self.core.set_private_chat(on)
+
+    def briefing(self):
+        self.pages.setCurrentIndex(self.HOME)
+        self.core.submit("brifing ver")
+
+    def come_forward(self):
+        """Uygulama ikinci kez açılmak istendi: yenisi yerine bu pencere öne gelir."""
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def closeEvent(self, event):
+        self._save_notes()
+        self.deck_timer.stop()
+        for desk in self.desks:
+            desk.shut()
+        for card in self.panels:
+            if card.floating:
+                card.close()
+        self.frame_glow.close()
+        self.lock_cover.hide()
+        self.core.shutdown()
+        event.accept()

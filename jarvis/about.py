@@ -1,0 +1,32 @@
+"""Kim yaptı, neyle yapıldı, neden yapıldı. Hakkında penceresi, sözlü açıklama ve sertifikalar buradan okur."""
+from __future__ import annotations
+
+VERSION = "1.0.0"
+REPO = "kurtkarakerem-beep/jarvis"            # GitHub'daki yer: "hesap/depo". Boşken güncelleme aranmaz.
+DATE = "30.12.2026"
+MAKERS = ("Kerem Kurtkara", "Bora Çarkçı")
+
+ABOUT = (
+    ("Geliştiriciler", ((MAKERS[0], "Fikir, yön, istekler ve denemeler."), (MAKERS[1], "Geliştirme ekibi."), ("Claude Code (Anthropic)", "Kodun yazılması."))),
+    ("Sürüm", ((f"Jarvis {VERSION}, {DATE}", "Windows 10 ve 11'de çalışır. Apple çipli Mac'ler için deneme sürümü var. Telefondan, aynı evdeki Wi-Fi üzerinden kullanılır; Android telefon kabloyla da yönetilir."),)),
+    ("Neden yaptık", (("Bilgisayarını konuşarak kullanabil diye", "Jarvis beynini ele geçiremez, kendi kendine istek üretmez. Bilgisayarında ne yaptığı “Yaptıklarım” kartında yazar, “dur” deyince durur. "
+                       "Para göndermez, şifre girmez, silmeden önce sorar."),
+                      ("Neyin dışarı çıktığını gizlemiyoruz", "Canlı konuşurken sesin, izin verdiysen ekranın ve kameran yanıt için Google Gemini'ye gider. Yüzünün bilgisi, notların ve şifrelerin bu bilgisayarda şifreli kalır. "
+                       "İzinleri istediğin an kapatırsın."),
+                      ("Reklam ve ücretli yükseltme yok", "Hiçbir zaman da olmayacak."))),
+    ("İlham kaynağı", (("Alp Ünlü", "JARVIS serisi: fikrin başlangıcı ve ekranın genel havası. Kartların bazı bölümleri JARVIS V3'ten uyarlandı (PolyForm Noncommercial, satılamaz). "
+                        "github.com/alpunlu12-commits/jarvis"),
+                       ("FatihMakes", "Alp Ünlü'nün projesinin dayandığı ilk mimari. github.com/FatihMakes"),
+                       ("Halil Özat", "El hareketiyle pencere tutma ve savurma fikri. Kodu kullanılmadı."))),
+    ("Yapay zekâ", (("Google Gemini", "Sohbet, canlı konuşma, görme ve karakterlerin sesi."), ("Whisper, faster-whisper", "İnternetsiz ses tanıma ve “Mikrofonu aç Jarvis”. MIT."),
+                    ("MediaPipe, OpenCV", "El izleme, 3 boyutlu yüz, kamera ve karekod. Apache 2.0."), ("YuNet, SFace", "Yüz bulma (MIT) ve yüz tanıma (Apache 2.0). Bilgisayardan çıkmaz."), ("Pollinations", "Görsel oluşturma."))),
+    ("Görüntü ve müzik", (("Ekran, kartlar, hologramlar", "Hazır resim yok. Hepsi bu uygulama için kodla çiziliyor."), ("Amblem", "Dört kanatlı halka içinde J. Bu uygulama için tasarlandı, kodla çiziliyor."), ("Arka ses", "Hazır müzik değil, açılınca hesaplanan tonlar. Telifi yok."))),
+    ("Bilgi kaynakları", (("MET Norway, Open-Meteo", "Hava durumu ve şehir arama."), ("TRT Haber", "Haberler."), ("USGS", "Depremler."),
+                          ("Dünya kameraları", "Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights [2019]. Finlandiya: Fintraffic / digitraffic.fi, CC BY 4.0. Singapur: data.gov.sg. Yeni Zelanda: NZ Transport Agency Waka Kotahi. İzlanda: Vegagerðin. Türkiye: belediyelerin kendi yayın sayfaları."))),
+    ("Yazılım", (("Python 3.12, PyQt6", "Uygulama ve arayüz. Visual Studio kullanılmadı."), ("NumPy, Pillow, mss, sounddevice, psutil, pycaw, pywin32, comtypes, requests", "Ses, görüntü ve Windows denetimi."), ("scrcpy, adb", "Kabloyla bağlı Android telefon. Apache 2.0."))),
+)
+NOTICE = ("Ticari olmayan bir hayran projesi. Jarvis, Friday ve Ultron adları Marvel'ın karakterlerini anımsatır; Marvel ile bir bağı yoktur, filmlerden ses ya da görsel kullanılmadı.")
+
+WHY = ("Beni Kerem Kurtkara ve Bora Çarkçı geliştirdi, çünkü bilgisayarı konuşarak kullanmak herkesin hakkı. Kimsenin beynini ele geçiremem, kendi isteğim yok. "
+       "Ne yaptığımı ekranda yazarım, dur deyince dururum, para göndermem, silmeden önce sorarım. Canlı konuşurken sesin, izin verdiysen ekranın Google Gemini'ye gider; bunu da saklamam. "
+       "Reklam ya da ücretli yükseltme hiçbir zaman olmayacak.")

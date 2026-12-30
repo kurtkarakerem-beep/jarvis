@@ -1,0 +1,383 @@
+"""Yüz kilidi ekranı, izinler, yüz tanıtma ve dünya kameraları pencereleri."""
+from __future__ import annotations
+
+import ctypes
+import math
+import threading
+import time
+
+from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPixmap, QRadialGradient
+from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout, QWidget
+
+from . import cams, face
+from .hud import DISPLAY, font, ink, Skin, text
+from .rings import Rings
+from .tools import ToolError
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+user32.OpenInputDesktop.restype = ctypes.c_void_p
+user32.CloseDesktop.argtypes = [ctypes.c_void_p]
+
+
+def windows_locked() -> bool:
+    """Windows'un kendi kilit ekranı açık mı?"""
+    desk = user32.OpenInputDesktop(0, False, 0x0100)
+    if desk:
+        user32.CloseDesktop(desk)
+    return not desk
+
+
+class LockScreen(QWidget):
+    """Bir ekranı tümüyle örter. Yalnızca Jarvis kaldırır."""
+    password = pyqtSignal()
+
+    def __init__(self, screen, main, hint):
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
+        self.main, self.hint, self.free, self.rings, self.began = main, hint, False, Rings(), time.monotonic()
+        self.setWindowTitle("Kilitli")
+        self.setGeometry(screen.geometry())
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        if main:
+            self.button = QPushButton("Windows şifremle aç", self)
+            self.button.setStyleSheet(f"QPushButton {{ color: {Skin.now.text}; background: {Skin.now.card}; border: 1px solid {Skin.now.main}; padding: 10px 20px; font-size: 14px; }} QPushButton:hover {{ background: {Skin.now.line}; }}")
+            self.button.clicked.connect(self.password)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._tick)
+        self.timer.start(40 if main else 500)
+        self.lifted = 0.0
+
+    def _tick(self):
+        now = time.monotonic()
+        if now - self.lifted > .5:
+            self.lifted = now
+            self.raise_()
+        if self.main:
+            self.update()
+
+    def resizeEvent(self, _):
+        if self.main:
+            self.button.adjustSize()
+            self.button.move((self.width() - self.button.width()) // 2, round(self.height() * .87))
+
+    def closeEvent(self, e):
+        e.accept() if self.free else e.ignore()
+
+    def lift(self):
+        self.free = True
+        self.timer.stop()
+        self.close()
+        self.deleteLater()
+
+    def paintEvent(self, _):
+        p, s, w, h = QPainter(self), Skin.now, self.width(), self.height()
+        p.fillRect(self.rect(), QColor(s.bg))
+        if not self.main:
+            return
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        t, r = time.monotonic() - self.began, min(w, h) * .25
+        glow = QRadialGradient(w / 2, h * .36, r * 2)
+        glow.setColorAt(0, ink(s.main, 60))
+        glow.setColorAt(1, ink(s.main, 0))
+        p.fillRect(self.rect(), glow)
+        self.rings.draw(p, w / 2, h * .36, r, t * 2, .25 + .1 * math.sin(t * 2), s, 0, min(1.0, t / 1.2), ink)
+        text(p, QRectF(0, h * .66, w, h * .08), "Bu bilgisayar Jarvis tarafından kilitlenmiştir", s.text, font(max(20, round(h * .036)), 400, DISPLAY), Qt.AlignmentFlag.AlignCenter)
+        text(p, QRectF(0, h * .745, w, h * .05), self.hint, s.dim, font(max(13, round(h * .018))), Qt.AlignmentFlag.AlignCenter)
+
+
+class Lock:
+    """Bütün ekranların örtüsü. on_password: Windows parolası doğru girildi."""
+
+    def __init__(self, on_password):
+        self.on_password, self.covers, self.timer, self.seen = on_password, [], None, False
+
+    @property
+    def on(self):
+        return bool(self.covers)
+
+    def show(self, name):
+        if self.covers:
+            return
+        first = QGuiApplication.primaryScreen()
+        for screen in QGuiApplication.screens():
+            cover = LockScreen(screen, screen is first, f"{name}, kameraya bakınca açılır.")
+            cover.password.connect(self.ask)
+            self.covers.append(cover)
+            cover.show()
+        self.covers[0].activateWindow()
+
+    def ask(self):
+        """Windows'u kilitler; parola girilip masaüstü geri gelince örtüyü de kaldırır. Parolayı biz görmeyiz."""
+        if self.timer or not user32.LockWorkStation():
+            return
+        self.seen, self.timer = False, QTimer()
+        self.timer.timeout.connect(self._watch)
+        self.timer.start(400)
+        QTimer.singleShot(8000, self._give_up)
+
+    def _give_up(self):
+        if self.timer and not self.seen:
+            self._end()
+
+    def _end(self):
+        self.timer.stop()
+        self.timer = None
+
+    def _watch(self):
+        if windows_locked():
+            self.seen = True
+        elif self.seen:
+            self._end()
+            self.on_password()
+
+    def hide(self):
+        for cover in self.covers:
+            cover.lift()
+        self.covers = []
+
+
+def line(words, name="", wrap=True):
+    w = QLabel(words)
+    w.setObjectName(name)
+    w.setWordWrap(wrap)
+    return w
+
+
+class PermissionDialog(QDialog):
+    """Neye izin verildiği tek yerde. İstenince “izinler” sözüyle yeniden açılır."""
+    ROWS = (("canli_izin", "Mikrofonla canlı konuş", "Sesin yanıt için Google Gemini'ye gider."),
+            ("izle_ekran", "Konuşurken ekranımı gör", "Ekran görüntüsü Google Gemini'ye gider. Şifre, banka ve gizli sekme pencereleri gönderilmez."),
+            ("tepki", "El sallamama ve gülmeme karşılık ver", "Kamera açıkken çalışır, görüntü bilgisayardan çıkmaz."),
+            ("yuz_takip", "Yüzümü takip et", "Kamera arka planda açık kalır. Görüntü bilgisayardan çıkmaz."),
+            ("yuz_kilit", "Başka bir yüz görünce kilitle", "Önce yüzünü tanıtırsın. İyi bir fotoğraf düz kamerayı kandırabilir; Windows şifrenin yerine geçmez."),
+            ("yuz_yok", "Yüzüm kaybolunca da kilitle", "Kameradan 8 saniye çıkarsan kilitler, dönünce kendiliğinden açar."),
+            ("telefon_acik", "Telefonumdan bağlanayım", "Yalnızca aynı Wi-Fi'daki, kodu okutan telefon."),
+            ("uyandirma", "“Jarvis uyan” deyince kapalıyken de açıl", "Windows açılınca küçük bir dinleyici başlar. Mikrofon simgesi görünür, ses bilgisayardan çıkmaz."),
+            ("sormadan", "Sormadan yap", "İstediğin işi hemen yapar. Silme gibi geri dönüşü olmayan işlerde yine sorar."))
+
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core, s, fresh = core, core.settings, core.fresh
+        self.setWindowTitle("İzinler")
+        self.setMinimumWidth(780)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(26, 24, 26, 22)
+        box.setSpacing(4)
+        box.addWidget(line("Şunlara izin veriyor musun?", "title"))
+        box.addWidget(line("Hepsi senin seçimin. Sonra değiştirmek için “izinler” de.", "dim"))
+        self.name, self.code = QLineEdit("" if fresh else s["kullanici_adi"]), QLineEdit()
+        if fresh:
+            self.name.setPlaceholderText("Sana nasıl sesleneyim?")
+            self.code.setPlaceholderText("Özel notların için bir sayı şifresi, en az 4 rakam (istersen)")
+            self.code.setEchoMode(QLineEdit.EchoMode.Password)
+            box.addWidget(self.name)
+            box.addWidget(self.code)
+        self.boxes = {}
+        for key, title, about in self.ROWS:
+            check = QCheckBox(title)
+            check.setChecked(bool(s[key]) and not fresh)
+            box.addWidget(check)
+            note = line(about, "dim")
+            note.setContentsMargins(26, 0, 0, 5)
+            box.addWidget(note)
+            self.boxes[key] = check
+        self.boxes["yuz_yok"].setChecked(bool(s["yuz_yok"] and s["yuz_kilit"]) and not fresh)
+        self.boxes["yuz_yok"].toggled.connect(lambda on: on and self.boxes["yuz_kilit"].setChecked(True))
+        self.boxes["yuz_kilit"].toggled.connect(lambda on: on or self.boxes["yuz_yok"].setChecked(False))
+        self.boxes["yuz_kilit"].toggled.connect(lambda on: on and self.boxes["yuz_takip"].setChecked(True))
+        self.boxes["yuz_takip"].toggled.connect(lambda on: on or self.boxes["yuz_kilit"].setChecked(False))
+        self.problem = line("", "warn")
+        box.addWidget(self.problem)
+        row = QHBoxLayout()
+        row.addStretch()
+        ok = QPushButton("Tamam")
+        ok.setObjectName("primary")
+        ok.clicked.connect(self.save)
+        row.addWidget(ok)
+        box.addLayout(row)
+
+    def save(self):
+        code = self.code.text().strip()
+        if code and (not code.isdigit() or not 4 <= len(code) <= 12):
+            self.problem.setText("Şifre 4 ile 12 arasında rakamdan oluşsun.")
+            return
+        picked = {key: check.isChecked() for key, check in self.boxes.items()}
+        follow, guard, away = picked.pop("yuz_takip"), picked.pop("yuz_kilit"), picked.pop("yuz_yok")
+        if self.name.text().strip():
+            picked["kullanici_adi"] = self.name.text().strip()
+        if code:
+            for which in ("ozel", "kerem"):
+                self.core.pins.change(which, code)
+        self.core.settings.update(izin_soruldu=True, **picked)
+        self.core.fresh = False
+        self.wants = follow, guard, away
+        self.accept()
+
+
+class FaceDialog(QDialog):
+    """Modelleri bir kez indirir ve sahibinin yüzünü tanır."""
+    step, ended = pyqtSignal(str), pyqtSignal(str)
+
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core, self.busy = core, False
+        self.setWindowTitle("Yüzümü tanıt")
+        self.setFixedWidth(470)
+        size = sum(s for name, (_, s, _) in face.FILES.items() if not (face.MODELS / name).exists()) / 1e6
+        self.status = line("Işık yüzüne vursun, kamerada yalnız sen ol." + (f" Önce yüz modelleri iner: {size:.0f} MB, Hugging Face ve Google'dan, bir kez." if size > .1 else ""), "dim")
+        self.start = QPushButton("İndir ve başla" if size > .1 else "Başla")
+        self.start.setObjectName("primary")
+        self.start.clicked.connect(self.begin)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(14)
+        box.addWidget(line("Yüzümü tanıt", "title"))
+        box.addWidget(line("Fotoğrafın saklanmaz. Yüzünün sayılara çevrilmiş özeti bu bilgisayarda şifreli durur, internete gitmez. “Yüzümü unut” deyince silinir.", "dim"))
+        box.addWidget(self.status)
+        box.addWidget(self.start, alignment=Qt.AlignmentFlag.AlignRight)
+        self.step.connect(self.status.setText)
+        self.ended.connect(self._ended)
+
+    def begin(self):
+        if self.busy:
+            return
+        self.busy = True
+        self.start.setEnabled(False)
+
+        def work():
+            try:
+                problem = self.core.learn_face(self.step.emit)
+            except (ToolError, RuntimeError, OSError) as e:
+                problem = str(e) if isinstance(e, (ToolError, RuntimeError)) else "Yüz modelleri inmedi, internetine bak."
+            except Exception as e:
+                print("Yüz tanınamadı:", type(e).__name__, str(e)[:120])
+                problem = "Bir sorun çıktı, yeniden dener misin?"
+            self.ended.emit(problem)
+        threading.Thread(target=work, daemon=True, name="yuz-tanit").start()
+
+    def _ended(self, problem):
+        self.busy = False
+        self.start.setEnabled(True)
+        if problem:
+            self.status.setText(problem)
+            self.start.setText("Yeniden dene")
+        else:
+            self.accept()
+
+    def reject(self):
+        if not self.busy:
+            super().reject()
+
+
+class CameraWall(QDialog):
+    """Herkese açık resmî kameralar. Seçilen kamera 15 saniyede bir yenilenir."""
+    listed, arrived, failed = pyqtSignal(str, object), pyqtSignal(str, bytes), pyqtSignal(str)
+
+    def __init__(self, parent, place="Londra", words=""):
+        super().__init__(parent)
+        self.setWindowTitle("Dünya kameraları")
+        self.resize(940, 600)
+        self.rows, self.now, self.words, self.picture = [], None, words, None
+        self.place, self.search, self.list, self.view = QComboBox(), QLineEdit(), QListWidget(), QLabel()
+        self.place.addItems(list(cams.CREDIT))
+        self.place.setCurrentText(place)
+        self.place.setAccessibleName("Yer")
+        self.search.setPlaceholderText("Cadde ya da yer ara")
+        self.search.textChanged.connect(self._fill)
+        self.list.currentItemChanged.connect(lambda item, _: item and self.watch(item.data(256)))
+        self.page = QPushButton("Canlı yayını Chrome'da aç")
+        self.page.setObjectName("primary")
+        self.page.clicked.connect(lambda: self.now and self._later(lambda row=self.now: cams.open_page(row)))
+        self.page.hide()
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.view.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.view.setMinimumSize(560, 420)
+        self.title, self.credit = line("Kameralar geliyor", "state"), line("", "dim")
+        left, right = QVBoxLayout(), QVBoxLayout()
+        for w in (self.place, self.search, self.list):
+            w.setFixedWidth(270)
+            left.addWidget(w)
+        for w, k in ((self.title, 0), (self.view, 1), (self.page, 0), (self.credit, 0)):
+            right.addWidget(w, k)
+        box = QHBoxLayout(self)
+        box.setContentsMargins(20, 20, 20, 20)
+        box.setSpacing(16)
+        box.addLayout(left)
+        box.addLayout(right, 1)
+        self.listed.connect(self._listed)
+        self.arrived.connect(self._arrived)
+        self.failed.connect(self.title.setText)
+        self.place.currentTextChanged.connect(self.load)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(15_000)
+        self.load(place)
+
+    def _later(self, job):
+        def work():
+            try:
+                job()
+            except ToolError as e:
+                self.failed.emit(str(e))
+        threading.Thread(target=work, daemon=True, name="kameralar").start()
+
+    def load(self, place):
+        self.credit.setText(cams.CREDIT[place])
+        self._later(lambda: self.listed.emit(place, cams.cameras(place)))
+
+    def _listed(self, place, rows):
+        if place != self.place.currentText():
+            return
+        self.rows = sorted(rows, key=lambda r: cams.fold(r["ad"]))
+        self._fill()
+        try:
+            self.watch(self.rows[0] if self.rows and "sayfa" in self.rows[0] and not self.words else cams.pick(self.rows, self.words))
+        except ToolError as e:
+            self.title.setText(str(e))
+        self.words = ""
+
+    def _fill(self):
+        from PyQt6.QtWidgets import QListWidgetItem
+        want = cams.fold(self.search.text())
+        self.list.blockSignals(True)
+        self.list.clear()
+        for row in self.rows:
+            if want in cams.fold(row["ad"]):
+                item = QListWidgetItem(row["ad"])
+                item.setData(256, row)
+                self.list.addItem(item)
+        self.list.blockSignals(False)
+
+    def watch(self, row):
+        self.now = row
+        self.title.setText(f"{row['ad']}, {row['yer']}")
+        self.page.setVisible("sayfa" in row)
+        self.page.setText("Canlı yayını Chrome'da aç" if row.get("resmi") else "Chrome'da ara")
+        if "sayfa" in row:
+            self.picture = None
+            self.view.setText(cams.about(row))
+        self.refresh()
+
+    def refresh(self):
+        row = self.now
+        if row and "sayfa" not in row and self.isVisible():
+            self._later(lambda: self.arrived.emit(row["kod"], cams.picture(row)))
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.refresh()
+
+    def _arrived(self, name, data):
+        if self.now and name == self.now["kod"]:
+            image = QImage.fromData(data)
+            if not image.isNull():
+                self.picture = QPixmap.fromImage(image)
+                self._show()
+
+    def _show(self):
+        if self.picture:
+            self.view.setPixmap(self.picture.scaled(self.view.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._show()
