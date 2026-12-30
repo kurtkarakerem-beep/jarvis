@@ -1,6 +1,6 @@
 # JARVIS kullanım
 
-Masaüstündeki **Jarvis Asistan** (ya da **Jarvis**) simgesine çift tıkla. İlk kurulumda klasördeki `BASLAT.bat` dosyasına çift tıkla, simgeyi o koyar. VS Code'da klasörü açıp F5 ile de çalışır.
+Masaüstündeki **Jarvis Asistan** (ya da **Jarvis**) simgesine çift tıkla. İlk kurulumda klasördeki `BASLAT.bat` dosyasına çift tıkla: Python dahil her şeyi kendisi getirir, simgeyi de koyar. VS Code'da klasörü açıp F5 ile de çalışır.
 
 ## Ekran
 

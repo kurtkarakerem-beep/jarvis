@@ -3,7 +3,7 @@
 Bilgisayarını Türkçe konuşarak kullanmanı sağlayan masaüstü asistanı. Ücretsiz, reklamsız ve kodu açık.
 
 **Geliştiriciler:** Kerem Kurtkara ve Bora Çarkçı. Kod Claude Code ile yazıldı.
-**Sürüm:** 1.0.0, 30.12.2026
+**Sürüm:** 1.0.1, 31.12.2026
 
 ## Neler yapar
 
@@ -16,17 +16,17 @@ Bilgisayarını Türkçe konuşarak kullanmanı sağlayan masaüstü asistanı. 
 
 ## Kurulum
 
-Windows 10 ya da 11 ve [Python 3.12](https://www.python.org/downloads/) gerekir.
+Windows 10 ya da 11 (64 bit) yeter. Python ya da başka bir şey kurman gerekmez, `BASLAT` hepsini kendisi getirir.
 
-1. **Releases** bölümünden `jarvis-....zip` dosyasını indir ve bir klasöre çıkar.
-2. `BASLAT.bat` dosyasına çift tıkla. İlk açılışta gerekenler iner, birkaç dakika sürer. Kurulum masaüstüne Jarvis simgesini koyar, sonra onunla açarsın.
+1. **Releases** bölümünden `jarvis-....zip` dosyasını indir. Zip'e sağ tıkla, **Tümünü ayıkla** de.
+2. `BASLAT.bat` dosyasına çift tıkla. Windows "bilinmeyen yayımcı" diye sorarsa **Ek bilgi > Yine de çalıştır** de. İlk açılışta yaklaşık 1 GB iner, internet hızına göre 5-20 dakika sürer; diskte 3 GB boş yer olsun. Kurulum masaüstüne Jarvis simgesini koyar, sonra onunla açarsın.
 3. İzinler ekranında istediklerini seç.
 
 Hazır komutlar anahtarsız çalışır. Sohbet ve canlı konuşma için herkes kendi ücretsiz Gemini anahtarını [Google AI Studio](https://aistudio.google.com/apikey)'dan alıp **Ayarlar**'a yapıştırır. Anahtar o bilgisayarda şifreli saklanır.
 
 ## Mac (deneme sürümü)
 
-Apple çipli (M1 ve sonrası) Mac, macOS 14 ve [Python 3.12](https://www.python.org/downloads/) gerekir. Gerçek bir Mac'te henüz denenmedi.
+Apple çipli (M1 ve sonrası) Mac ve macOS 14 yeter, Python'u kendisi getirir. Gerçek bir Mac'te henüz denenmedi.
 
 1. Klasörü aç, `BASLAT.command` dosyasına çift tıkla. Mac engellerse Sistem Ayarları, Gizlilik ve Güvenlik bölümünde "Yine de Aç"a bas.
 2. Kurulum bitince Jarvis, Uygulamalar klasörüne ve masaüstüne gelir.
