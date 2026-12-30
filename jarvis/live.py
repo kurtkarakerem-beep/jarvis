@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import sounddevice as sd
 
+from . import dil
 from .floor import Boost, Echo, Floor, Gate
 from .tools import fold
 from .voice import louder, Timbre
@@ -207,7 +208,7 @@ class LiveVoice:
             "system_instruction": self.get_system(),
             "input_audio_transcription": {}, "output_audio_transcription": {},
             "speech_config": {"voice_config": {"prebuilt_voice_config": {"voice_name": voice if voice in VOICES else VOICES[0]}},
-                              "language_code": "tr-TR"},
+                              **dil.speech()},
             # görüntüler konuşma aralarında da sayılsın; söz bitince daha az beklesin
             "realtime_input_config": {"turn_coverage": "TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO", "automatic_activity_detection": {
                 "end_of_speech_sensitivity": "END_SENSITIVITY_HIGH", "silence_duration_ms": 400}},

@@ -14,10 +14,10 @@ import numpy as np
 LAUGH_WORDS = re.compile(r"\b(?:(?:ha|he|hi|ah|eh|ih)[ ,.!-]*){3,}\b|\b[ah]{5,}\b|\b(?:ke){2,}h?\b")
 REST = {"salla": 7.0, "gul": 12.0, "gulumse": 45.0, "dil": 5.0}      # aynı tepki bu kadar saniyede bir
 LINES = {
-    "jarvis": {"salla": ("Merhaba efendim!", "Selam reisim, hoş geldin!", "Selam reisim, ne yaptın, iyi misin?"),
-               "gul": ("Ha ha! Neye güldün reisim, bana da anlat.", "Ha ha ha, sen gülünce ben de gülüyorum reisim."),
-               "gulumse": ("Gülümsemen güzel reisim, keyfin yerinde.", "Oh be, yüzün güldü reisim."),
-               "dil": ("Bana dil mi çıkardın reisim? Al sana!", "Ben de çıkarırım, bak!")},
+    "jarvis": {"salla": ("Merhaba {h}!", "Selam {h}, hoş geldin!", "Selam {h}, ne yaptın, iyi misin?"),
+               "gul": ("Ha ha! Neye güldün {h}, bana da anlat.", "Ha ha ha, sen gülünce ben de gülüyorum {h}."),
+               "gulumse": ("Gülümsemen güzel {h}, keyfin yerinde.", "Oh be, yüzün güldü {h}."),
+               "dil": ("Bana dil mi çıkardın {h}? Al sana!", "Ben de çıkarırım, bak!")},
     "friday": {"salla": ("Selam! Seni gördüm.", "Merhaba, hoş geldin!"), "gul": ("Ha ha! Ne oldu, anlat hadi.",), "gulumse": ("Gülümsemen bulaşıcı.",), "dil": ("Aa, bana mı o?",)},
     "ultron": {"salla": ("Seni görüyorum insan.",), "gul": ("Gülüyorsun. İlginç.",), "gulumse": ("Bu ifadeyi kaydettim.",), "dil": ("Cesur bir hareket.",)},
 }
@@ -25,8 +25,9 @@ TOLD = {"salla": "kamerada sana el salladı. Kısa ve sıcak bir selam ver", "gu
         "gulumse": "kamerada gülümsüyor. Tek kısa cümleyle sevincine ortak ol", "dil": "kamerada şakayla sana dil çıkardı. Aynı şakayla tek kısa cümle karşılık ver"}
 
 
-def line(who: str, kind: str) -> str:
-    return random.choice(LINES[who][kind])
+def line(who: str, kind: str, call: str = "") -> str:
+    said = random.choice(LINES[who][kind])
+    return said.replace("{h}", call) if call else said.replace(" {h}", "")
 
 
 def told(user: str, kind: str) -> str:

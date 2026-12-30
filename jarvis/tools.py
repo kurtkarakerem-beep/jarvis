@@ -30,6 +30,8 @@ import win32gui
 import win32process
 from PIL import Image
 
+from . import dil
+
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW
 _FOLD = str.maketrans("ıİIşŞğĞüÜöÖçÇâÂîÎûÛ", "iiissgguuooccaaiiuu")
 
@@ -690,14 +692,14 @@ def weather(city: str) -> str:
 
 def news_items(count: int = 20) -> list[tuple[str, str]]:
     """Son dakika haberleri: (başlık, adres)."""
-    return _headlines()[:count]
+    return (_headlines(dil.now) if dil.foreign() else _headlines())[:count]
 
 
 @keep(180, 420)
-def _headlines() -> list[tuple[str, str]]:
-    """Son dakika haberleri: (başlık, adres)."""
+def _headlines(lang="tr") -> list[tuple[str, str]]:
+    """Son dakika haberleri: (başlık, adres). Türkçe dışında Google Haberler'in o dildeki başlıkları."""
     try:
-        reply = requests.get("https://www.trthaber.com/sondakika.rss", timeout=8, headers={"User-Agent": "Mozilla/5.0"})
+        reply = requests.get("https://www.trthaber.com/sondakika.rss" if lang == "tr" else f"https://news.google.com/rss?hl={lang}", timeout=8, headers={"User-Agent": "Mozilla/5.0"})
         reply.raise_for_status()
         items = [((i.findtext("title") or "").strip(), (i.findtext("link") or "").strip())
                  for i in ET.fromstring(reply.content).iter("item")]
@@ -710,7 +712,7 @@ def _headlines() -> list[tuple[str, str]]:
 
 
 def news(count: int = 4) -> str:
-    return "TRT Haber'den başlıklar: " + ". ".join(t.rstrip(".") for t, _ in news_items(count)) + "."
+    return ("Haber başlıkları: " if dil.foreign() else "TRT Haber'den başlıklar: ") + ". ".join(t.rstrip(".") for t, _ in news_items(count)) + "."
 
 
 def open_news(number: int) -> str:

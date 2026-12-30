@@ -11,7 +11,7 @@ from datetime import timedelta
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 
-from . import about, ambience, face, control, data, desk, droid, homework, moods, guard, hologram, paint, persona, physics, play, scan, sketch, tools, watch, windows, world
+from . import about, ambience, face, control, data, desk, dil, droid, homework, moods, guard, hologram, paint, persona, physics, play, scan, sketch, tools, watch, windows, world
 from .agenda import Agenda
 from .brain import Brain, BrainError, live_tools, Tool
 from .commands import MIC_OFF, CommandRouter, spoken_digits, HOLD, LET_GO
@@ -25,7 +25,7 @@ from .phone import Phone
 from .radar import Radar
 from .reader import Reader
 from .skills import Skills
-from .store import PinGate, Settings, Vault
+from .store import PinGate, Settings, Vault, call
 from .tools import Timers, ToolError
 from .voice import Listener, Speaker, WakeWord
 
@@ -76,6 +76,8 @@ class Core(QObject):
         self.fresh = not self.settings.path.exists()        # ilk açılış: izinler sorulur
         self.vault = vault or Vault()
         self.pins = pins or PinGate()
+        self._tongue = threading.Lock()
+        dil.use(self.settings["dil"])
         self.private_chat = False
         self.screen_ok = None
         self.camera_ok = None
@@ -108,6 +110,8 @@ class Core(QObject):
         self.guard = Guard(self.settings, self.reply)
         self.brain = Brain(self.settings, self.vault, self,
                            lambda name: self.said.emit("bilgi", name.replace("_", " ")))
+        dil.ask = lambda prompt, schema: self.brain.write_json(prompt, schema, thinking="low", patience=40, steady=True, plain=True)
+        dil.ready = lambda: self.brain.ready
         self.skills.write_json = self.brain.write_json
         self.own_words, self.offer = "", ("", -999.0)       # görevde kullanıcının kendi sözü; son öneri ve zamanı
         self.dispatch = control.Dispatch(self._do_task, lambda t: self.said.emit("bilgi", t), self.reply, lambda: setattr(self.brain, "cancelled", True))
@@ -205,13 +209,13 @@ class Core(QObject):
                 wait = self.pins.wait_seconds("ozel")
                 self.reply(f"Çok fazla deneme oldu, {wait} saniye bekle." if wait else "Bu kodla açılan bir mod yok.")
             return
-        self._tell("sen", text)
-        if tools.fold(text).strip(" .!") in ("dur", "sus", "sessiz ol", "tamam sus"):
+        self._tell("sen", dil.tr(text))
+        if tools.fold(text).strip(" .!") in ("dur", "sus", "sessiz ol", "tamam sus") or dil.foreign() and text.lower().strip(" .!") in dil.STOP:
             self.stop_all()
             return
         if self.table.active and self._in_meeting(text):
             return
-        if time.monotonic() - self.offer[1] < 60 and re.fullmatch(r"(evet|olur|tamam|yap|hadi|aynen)( (yap|olur|hadi|lutfen))?", tools.fold(text).strip(" .!")):
+        if time.monotonic() - self.offer[1] < 60 and re.fullmatch(r"(evet|olur|tamam|yap|hadi|aynen)( (yap|olur|hadi|lutfen))?", tools.fold(text).strip(" .!")) or time.monotonic() - self.offer[1] < 60 and dil.foreign() and text.lower().strip(" .!。") in dil.YES:
             wish, self.offer = self.offer[0], ("", -999.0)
             self.reply(self.dispatch.add(wish))
             return
@@ -646,6 +650,7 @@ class Core(QObject):
                 if not alive():
                     return
                 for i, (who, text) in enumerate(lines):
+                    text = dil.whole(text)
                     if generation != self.speaker._generation:
                         break
                     if not self.speaker.say(text, who, lambda i=i, w=who, t=text: show(i, w, t)):
@@ -917,7 +922,7 @@ class Core(QObject):
             if flap or self.on_phone():
                 self.said.emit("bilgi", "Telefonun yeniden bağlandı.")
                 return
-            self.reply("Telefonun bağlandı reisim. Ne yapayım?" if self.settings["kisilik"] == "jarvis" else "Telefonun bağlandı. Ne yapayım?")
+            self.reply(f"Telefonun bağlandı {self.call()}. Ne yapayım?" if self.settings["kisilik"] == "jarvis" else "Telefonun bağlandı. Ne yapayım?")
         except ToolError as e:
             self.reply(f"Telefonun bağlandı ama ekranını açamadım: {e}")
 
@@ -1051,7 +1056,7 @@ class Core(QObject):
     def hold(self, on: bool) -> str:
         """"Kontrol sende" ile kontrolü alır, "ekran kontrolünü durdur" ile bırakır. Ekranda işaret çıkmaz."""
         self.holding = on
-        return ("Tamam reisim, bende. Ne yapayım?" if self.settings["kisilik"] == "jarvis" else "Tamam, bende. Ne yapayım?") if on else "Tamam, bıraktım."
+        return (f"Tamam {self.call()}, bende. Ne yapayım?" if self.settings["kisilik"] == "jarvis" else "Tamam, bende. Ne yapayım?") if on else "Tamam, bıraktım."
 
     def see_always(self, on: bool) -> str:
         self.settings.update(kamera_hep=on)
@@ -1085,7 +1090,7 @@ class Core(QObject):
                 if self.live._open or self.state_now != "hazir":
                     return
             if not (self.live.active and self.live.send_text(moods.told(self.settings["kullanici_adi"], kind))):
-                self.reply(moods.line(self.settings["kisilik"], kind))
+                self.reply(moods.line(self.settings["kisilik"], kind, self.call()))
         threading.Thread(target=answer, daemon=True, name="tepki").start()
         return True
 
@@ -1248,7 +1253,7 @@ class Core(QObject):
             "Karşındakiyle iyi bir arkadaş gibi, akıcı konuş: sözünü anladığını belli et, önceki konuşulanlara bağlan, aynı kalıp cümleleri yineleme. Sözler sana yönelik değilse kısa kes.\n\n"
             "EN ÖNEMLİ KURAL: Hatırlatma, alarm, takvim, ses, uygulama, mesaj, pencere gibi her iş için önce ilgili aracı ÇAĞIR, sonucu gelince "
             "konuş. Aracı çağırmadan 'kurdum', 'açtım', 'yaptım', 'tamam' deme; bu yalan olur. Aynı cümlede başka bir söz ya da rica da olsa "
-            "işi atlama.")
+            "işi atlama.") + dil.rule()
 
     def _live_heard(self, text):
         digits = spoken_digits(text)
@@ -1308,15 +1313,16 @@ class Core(QObject):
                 self._thinking = True
                 self.state.emit("dusunuyor")
             text, images = text if isinstance(text, tuple) else (text, ())
+            native = False
             try:
-                answer = self.router.run(text) if not images else self.brain.ask(text, images)
+                answer, native = (self.router.run(text), False) if not images else (self.brain.ask(text, images), True)
                 skill = self.skills.match(text) if answer is None else None
                 if skill:
                     answer = self.skills.run(skill["ad"], text)
                 if answer is None:
-                    answer = self.brain.ask(text) if self.brain.ready else NO_BRAIN
+                    answer, native = (self.brain.ask(text), True) if self.brain.ready else (NO_BRAIN, False)
             except (ToolError, BrainError) as e:
-                answer = str(e)
+                answer, native = str(e), False
             except Exception as e:
                 traceback.print_exc()
                 answer = f"Beklenmedik bir hata oldu: {e}"
@@ -1329,19 +1335,22 @@ class Core(QObject):
                 self._thinking = False
                 self.state.emit("hazir")
             if answer:
-                self.reply(answer)
+                self.reply(answer, True) if native and dil.foreign() else self.reply(answer)
+
+    def call(self) -> str:
+        return call(self.settings)
 
     def greet(self) -> None:
         """Açılış selamı. Günün ilk açılışında hava ve bugünün işleri de söylenir."""
-        user, today = self.settings["kullanici_adi"], time.strftime("%Y-%m-%d")
+        user, today = self.call(), time.strftime("%Y-%m-%d")
         if self.settings["son_selam"] == today:
-            self.reply("Selam reisim, ne yaptın, iyi misin? Ben hazırım." if self.settings["kisilik"] == "jarvis" else f"Merhaba {user}, hazırım.")
+            self.reply(f"Selam {user}, ne yaptın, iyi misin? Ben hazırım." if self.settings["kisilik"] == "jarvis" else f"Merhaba {user}, hazırım.")
             return
         self.settings.update(son_selam=today)
 
         def work():
             hour = time.localtime().tm_hour
-            parts = [f"{'Günaydın' if 5 <= hour < 12 else 'İyi günler' if 12 <= hour < 18 else 'İyi akşamlar'} {'reisim' if self.settings['kisilik'] == 'jarvis' else user}."]
+            parts = [f"Günaydın {user}." if 5 <= hour < 12 else f"İyi günler {user}." if 12 <= hour < 18 else f"İyi akşamlar {user}."]
             if self.settings["sehir"]:
                 try:
                     parts.append(tools.weather(self.settings["sehir"]).split(" Bugün")[0])
@@ -1352,11 +1361,23 @@ class Core(QObject):
             self.reply(" ".join(parts))
         threading.Thread(target=work, daemon=True, name="selam").start()
 
-    def reply(self, text: str) -> None:
+    def reply(self, text: str, native: bool = False) -> None:
+        """native: söz zaten kullanıcının dilinde (Gemini yazdı); hazır cümleler çevrilir."""
         if self.locked:                 # kilitliyken yabancı hiçbir şey duymasın
             return
-        self._tell("asistan", text)
-        self.speaker.say(text)
+        if not dil.foreign() or native and text not in dil.source()[0]:
+            self._tell("asistan", text)
+            self.speaker.say(text)
+            return
+        generation = self.speaker._generation
+
+        def work():
+            with self._tongue:              # cevapların sırası bozulmasın
+                said = dil.whole(text)
+            if generation == self.speaker._generation and not self.locked:
+                self._tell("asistan", said)
+                self.speaker.say(said)
+        threading.Thread(target=work, daemon=True, name="ceviri-soz").start()
 
     def stop_all(self):
         """Konuşmayı ve süren işi keser; verilen kontrolü let_go geri alır."""

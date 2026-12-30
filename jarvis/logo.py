@@ -1,88 +1,148 @@
-"""Jarvis'in amblemi: dört kanatlı halkanın içinde köşeli bir J ve kancasının üstünde bir kıvılcım. Kodla çizilir, bu uygulama için tasarlandı."""
+"""Jarvis'in amblemi: tek, büyük bir J; gövdesi çok küçük harflerle örülü.
+Kodla çizilir, bu uygulama için tasarlandı."""
 from __future__ import annotations
 
 import ctypes
 import math
+import random
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import QColor, QConicalGradient, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF, QRadialGradient
+from PyQt6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen, QPixmap, QRadialGradient, QTransform
 from PyQt6.QtWidgets import QWidget
 
 from . import persona
 from .hud import blend, ink, Skin
 
 APP = "Jarvis.Asistan"
+STEP = .060             # harf aralığı; J'nin boyu 1.6 birim
+_made: dict = {}
 
 
-J = ((-.18, -.56), (.38, -.56), (.38, .24), (.14, .52), (-.18, .52), (-.40, .30), (-.40, .06), (-.17, .06), (-.17, .20), (-.08, .29), (.04, .29), (.14, .17), (.14, -.33), (-.06, -.33), (-.18, -.45))
-EDGE = ((.38, -.56), (.38, .24), (.14, .52), (.05, .40), (.26, .19), (.26, -.56))          # J'nin gölgede kalan yüzü
+def body() -> QPainterPath:
+    """J'nin gövdesi, merkez 0,0, yarıçap 1."""
+    if "j" not in _made:
+        line = QPainterPath(QPointF(-20, -66))      # yüz kat büyük çizilir, kavis pürüzsüz olsun
+        line.lineTo(36, -66)
+        line.lineTo(36, 20)
+        line.arcTo(QRectF(-44, -20, 80, 80), 0, -172)
+        pen = QPainterPathStroker()
+        pen.setWidth(34)
+        pen.setCurveThreshold(.05)
+        pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+        _made["j"] = QTransform.fromScale(.01, .01).map(pen.createStroke(line).simplified())
+    return _made["j"]
 
 
-def shape(points) -> QPolygonF:
-    return QPolygonF([QPointF(*q) for q in points])
+def letters() -> list[tuple[str, float, float]]:
+    """J'nin içini dolduran K ve B'ler: (harf, x, y)."""
+    if "kb" not in _made:
+        shape, out, row, y = body(), [], 0, -.90
+        while y < .90:
+            x = -.80 + (STEP / 2 if row % 2 else 0)
+            while x < .80:
+                if shape.contains(QRectF(x - STEP * .36, y - STEP * .40, STEP * .72, STEP * .80)):
+                    out.append(("KB"[(len(out) + row) % 2], x, y))
+                x += STEP
+            y, row = y + STEP, row + 1
+        _made["kb"] = out
+    return _made["kb"]
 
 
-def draw(p, cx, cy, r, skin=None, alpha=255, small=False, ring=True):
-    """r: dış halkanın yarıçapı. small: küçük boyda yalnız J, ayrıntısız."""
+def glyph(letter) -> QPainterPath:
+    if letter not in _made:
+        f = QFont("Bahnschrift")
+        f.setPixelSize(100)
+        f.setWeight(QFont.Weight.DemiBold)
+        path = QPainterPath()
+        path.addText(0, 0, f, letter)
+        box = path.boundingRect()
+        size = STEP * .76 / max(1.0, box.height())
+        _made[letter] = QTransform.fromScale(size, size).map(path.translated(-box.center().x(), -box.center().y()))
+    return _made[letter]
+
+
+def weave(which) -> QPainterPath:
+    """Yerlerine oturmuş bütün K'ler ya da B'ler, tek yol olarak."""
+    key = which + "+"
+    if key not in _made:
+        path = QPainterPath()
+        for letter, x, y in letters():
+            if letter == which:
+                path.addPath(glyph(letter).translated(x, y))
+        _made[key] = path
+    return _made[key]
+
+
+def draw(p, cx, cy, r, skin=None, alpha=255, small=False, born=1.0):
+    """r: amblemin yarıçapı. small: küçük boyda harfsiz J. born: 0'dan 1'e, dağınık harfler toplanıp J'yi kurar."""
     s = skin or Skin.now
     p.save()
     p.translate(cx, cy)
     p.scale(r, r)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    flat = Qt.PenCapStyle.FlatCap
-    if ring:
-        tone = QConicalGradient(0, 0, 100)
-        for at, color in ((0, s.accent), (.3, s.main), (.55, s.accent), (.8, s.main), (1, s.accent)):
-            tone.setColorAt(at, ink(color, alpha))
-        box = lambda q: QRectF(-q, -q, 2 * q, 2 * q)
-        p.setPen(QPen(tone, .115, cap=flat))
-        for start, span in ((52, 118), (186, 74), (276, 54), (-14, 50)):       # dört kalın kanat
-            p.drawArc(box(.90), start * 16, span * 16)
-        p.setPen(QPen(ink(s.accent, alpha * .5), .022, cap=flat))
-        p.drawArc(box(.765), 0, 360 * 16)
-        p.setPen(QPen(ink(s.text, alpha * .9), .03, cap=flat))
-        p.drawArc(box(.765), 58 * 16, 44 * 16)
-        p.drawArc(box(.765), 238 * 16, 44 * 16)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(ink(s.text, alpha))
-        for turn in (44, 178, 268, 338):                                    # kanat aralarındaki ışıklar
-            a = math.radians(-turn)
-            p.drawEllipse(QPointF(.90 * math.cos(a), .90 * math.sin(a)), .032, .032)
-        p.scale(.93, .93)
-    glow = QRadialGradient(0, 0, .72)
-    glow.setColorAt(0, ink(s.main, alpha * .55))
-    glow.setColorAt(1, ink(s.main, 0))
     p.setPen(Qt.PenStyle.NoPen)
+    solid = 1.0 if born >= 1 else max(0.0, (born - .62) / .38) ** 1.5       # gövde, harfler yerleşince dolar
+    glow = QRadialGradient(0, 0, .98)
+    glow.setColorAt(0, ink(s.main, alpha * .42 * born))
+    glow.setColorAt(1, ink(s.main, 0))
     p.setBrush(glow)
-    p.drawEllipse(QPointF(0, 0), .72, .72)
-    face = QLinearGradient(-.2, -.56, .1, .52)
-    for at, color in ((0, "#ffffff"), (.5, blend(s.text, s.accent, .25)), (1, s.accent)):
-        face.setColorAt(at, ink(color, alpha))
+    p.drawEllipse(QPointF(0, 0), .98, .98)
+    face = QLinearGradient(-.1, -.83, .15, .78)
+    for at, color in ((0, "#ffffff"), (.42, blend(s.text, s.accent, .35)), (1, s.main)):
+        face.setColorAt(at, ink(color, alpha * solid))
     p.setBrush(face)
-    p.drawPolygon(shape(J))
-    if not small:
-        side = QLinearGradient(0, -.56, 0, .52)
-        side.setColorAt(0, ink(s.main, alpha * .25))
-        side.setColorAt(1, ink(s.main, alpha * .85))
-        p.setBrush(side)
-        p.drawPolygon(shape(EDGE))
-        p.setBrush(ink(blend(s.bg, s.main, .12), alpha))                       # gövdeyi ikiye bölen kesik
-        p.drawPolygon(shape(((.13, -.085), (.39, -.185), (.39, -.125), (.13, -.025))))
-    c, k = QPointF(-.285, -.135), .125 if small else .095                      # kancanın üstündeki kıvılcım
-    if not small:
-        spark = QRadialGradient(c, .26)
-        spark.setColorAt(0, ink(s.accent, alpha * .75))
-        spark.setColorAt(1, ink(s.accent, 0))
-        p.setBrush(spark)
-        p.drawEllipse(c, .26, .26)
-    p.setBrush(ink("#ffffff" if not small else s.accent, alpha))
-    p.drawPolygon(QPolygonF([QPointF(c.x(), c.y() - k), QPointF(c.x() + k, c.y()), QPointF(c.x(), c.y() + k), QPointF(c.x() - k, c.y())]))
+    p.drawPath(body())
+    if small:
+        p.restore()
+        return
+    if born >= 1:
+        dark = blend(s.main, s.bg, .35)
+        p.setBrush(ink(dark, alpha * .15))            # çok silik: uzaktan düz J, yakından harfler
+        p.drawPath(weave("K"))
+        p.setBrush(ink(dark, alpha * .09))
+        p.drawPath(weave("B"))
+        edge = QLinearGradient(0, -.83, 0, .78)
+        edge.setColorAt(0, ink("#ffffff", alpha * .9))
+        edge.setColorAt(1, ink(s.accent, alpha * .55))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(edge, .014))
+        p.drawPath(body())
+    else:
+        rng = random.Random(7)
+        for letter, x, y in letters():
+            angle, far, late = rng.uniform(0, math.tau), rng.uniform(1.3, 3.0), rng.uniform(0, .35)
+            k = max(0.0, min(1.0, (born - late) / .5))
+            left = (1 - k) ** 3
+            turn = angle + left * 1.6
+            p.save()
+            p.translate(x + math.cos(turn) * far * left, y + math.sin(turn) * far * left)
+            p.rotate(left * 220 * (1 if letter == "K" else -1))
+            p.scale(1 + left * 1.3, 1 + left * 1.3)
+            p.setBrush(ink(s.text if letter == "K" else s.accent, alpha * min(1.0, k * 2 + .15) * (1 - .82 * solid)))
+            p.drawPath(glyph(letter))
+            p.restore()
     p.restore()
 
 
+def stamp(p, r, s, alpha=255):
+    """Her karede yeniden çizilmesin: hazır resmi boyuna uydurup basar."""
+    step = max(1, math.ceil(r / 24)) * 24
+    key = s.id, s.main, step
+    if key not in _made:
+        image = QPixmap(step * 2, step * 2)
+        image.fill(Qt.GlobalColor.transparent)
+        q = QPainter(image)
+        draw(q, step, step, step, s)
+        q.end()
+        _made[key] = image
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    p.setOpacity(alpha / 255)
+    p.drawPixmap(QRectF(-r, -r, 2 * r, 2 * r), _made[key], QRectF(_made[key].rect()))
+
+
 def pixmap(size: int) -> QPixmap:
-    """Uygulama simgesi: derin lacivert, yuvarlak köşeli zemin üstünde amblem."""
+    """Uygulama simgesi: derin lacivert, yuvarlak köşeli zemin üstünde büyük J."""
     image = QPixmap(size, size)
     image.fill(Qt.GlobalColor.transparent)
     p, s = QPainter(image), persona.ALL["jarvis"]
@@ -94,7 +154,7 @@ def pixmap(size: int) -> QPixmap:
     p.setBrush(back)
     box = QRectF(0, 0, size, size)
     p.drawRoundedRect(box, size * .23, size * .23)
-    small = size <= 32
+    small = size <= 48
     if not small:
         rim = QLinearGradient(0, 0, 0, size)                                    # üst kenarda ince ışık
         rim.setColorAt(0, ink("#9fe8ff", 150))
@@ -104,7 +164,7 @@ def pixmap(size: int) -> QPixmap:
         p.setPen(QPen(rim, wide))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(box.adjusted(wide, wide, -wide, -wide), size * .222, size * .222)
-    draw(p, size / 2, size / 2, size * (.74 if small else .415), s, small=small, ring=not small)
+    draw(p, size * .505, size * .512, size * .47, s, small=small)
     p.end()
     return image
 
@@ -130,4 +190,4 @@ class Badge(QWidget):
         self.setAccessibleName("Jarvis amblemi")
 
     def paintEvent(self, _):
-        draw(QPainter(self), self.width() / 2, self.height() / 2, min(self.width(), self.height()) * .5)
+        draw(QPainter(self), self.width() / 2, self.height() / 2, min(self.width(), self.height()) * .56, small=True)

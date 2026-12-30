@@ -10,7 +10,7 @@ import time
 import typing
 from datetime import datetime
 
-from . import control, guard, persona, play, recall, tools
+from . import control, dil, guard, persona, play, recall, store, tools
 from .tools import ToolError
 
 MAX_STEPS, LONG_STEPS = 25, 250      # bir istekte en çok adım; kontrol Jarvis'teyken daha uzun işler de biter
@@ -965,9 +965,9 @@ class Brain:
         memories = "\n".join("- " + m for m in self.vault.get("hatiralar")) or "- (henüz yok)"
         who, user = persona.ALL[self.settings["kisilik"]], self.settings["kullanici_adi"]
         return SYSTEM.format(name=self.settings["asistan_adi"] if who.id == "jarvis" else who.name, user=user, memories=memories,
-                             style=f"{who.style} {who.role} Başka bir iş istenirse onu da sen yap, karakter değiştirme.",
+                             style=f"{who.style.replace('{hitap}', store.call(self.settings))} {who.role} Başka bir iş istenirse onu da sen yap, karakter değiştirme.",
                              asking=(DIRECT if self.settings["sormadan"] else CAREFUL).format(user=user)) + (
-            "\n\n" + persona.TUTOR if getattr(self.host, "tutoring", False) else "")
+            "\n\n" + persona.TUTOR if getattr(self.host, "tutoring", False) else "") + dil.rule()
 
     def _ask(self, text: str, images=()) -> str:
         self.cancelled, self.host.looked = False, bool(images)
@@ -1041,8 +1041,10 @@ class Brain:
         self.reset()
         return "İş çok uzadı, burada durdum. Devam etmemi istersen söyle."
 
-    def write_json(self, prompt: str, schema: dict, images=(), thinking="medium", patience=60, steady=False) -> dict:
-        """Sohbet geçmişine dokunmadan yapılandırılmış cevap ister. images: JPEG (base64)."""
+    def write_json(self, prompt: str, schema: dict, images=(), thinking="medium", patience=60, steady=False, plain=False) -> dict:
+        """Sohbet geçmişine dokunmadan yapılandırılmış cevap ister. plain: dil kuralı eklenmez. images: JPEG (base64)."""
+        if not plain:
+            prompt += dil.rule()
         if images:
             prompt = [{"type": "user_input", "content": [{"type": "text", "text": prompt}, *({"type": "image", "mime_type": "image/jpeg", "data": d} for d in images)]}]
         reply = self._create(patience=patience, stoppable=False, steady=steady, input=prompt, generation_config={"thinking_level": thinking},

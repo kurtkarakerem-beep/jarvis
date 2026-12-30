@@ -22,7 +22,7 @@ from PyQt6.QtCore import QEvent, QLineF, QObject, QPoint, QPointF, QRect, QRectF
 from PyQt6.QtGui import QBrush, QColor, QConicalGradient, QCursor, QFont, QFontMetricsF, QLinearGradient, QMouseEvent, QPainter, QPen, QPixmap, QPolygonF, QRadialGradient, QTransform
 from PyQt6.QtWidgets import QApplication, QFrame, QGraphicsEffect, QPushButton, QWidget
 
-from . import persona, world
+from . import dil, persona, world
 from .orb import Orb, WARM
 from .rings import Rings
 
@@ -76,6 +76,15 @@ def blend(a, b, t) -> QColor:
 def text(p, box, words, color, f, align=Qt.AlignmentFlag.AlignLeft):
     p.setPen(QColor(color) if isinstance(color, str) else color)
     p.setFont(f)
+    told = dil.tr(words)
+    if told != words:                       # çeviri uzunsa yerine sığsın
+        room, wide = max(QRectF(box).width(), p.fontMetrics().horizontalAdvance(words)), p.fontMetrics().horizontalAdvance(told)
+        if wide > room > 0 and f.pixelSize() > 0:
+            f = QFont(f)
+            f.setPixelSize(max(9, int(f.pixelSize() * max(.72, room / wide))))
+            p.setFont(f)
+            told = p.fontMetrics().elidedText(told, Qt.TextElideMode.ElideRight, int(room) + 2)
+        words = told
     p.drawText(box, align | Qt.AlignmentFlag.AlignVCenter, words)
 
 

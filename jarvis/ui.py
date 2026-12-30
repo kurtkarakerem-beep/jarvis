@@ -13,13 +13,13 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFormL
                              QListWidget, QListWidgetItem, QMainWindow, QMenu, QPlainTextEdit, QPushButton, QSlider, QSpinBox, QStackedWidget, QTabWidget,
                              QTextBrowser, QVBoxLayout, QWidget)
 
-from . import hud, persona, tools, windows, world
+from . import hud, persona, store, tools, windows, world
 from .hologram import HoloView
 from .scan import ScanView
 from .pilot import HandPilot
 from .buddy import Buddy
 from .hud import CoreView, DockItem, GrabFrame, Hud, Panel, PlanPanel, Skin, Straight, SystemPanel, Tab, TimePanel, TopItem, WeatherPanel
-from . import about, cyber, deck, guardian, logo, rings, worktop
+from . import about, cyber, deck, dil, guardian, logo, rings, worktop
 from .live import VOICES as LIVE_VOICES
 
 STYLE = """
@@ -169,6 +169,7 @@ class SettingsDialog(QDialog):
         self.setMinimumWidth(690)
         self.name, self.user, self.city = QLineEdit(s["asistan_adi"]), QLineEdit(s["kullanici_adi"]), QLineEdit(s["sehir"])
         self.city.setPlaceholderText("Örneğin Ankara")
+        self.tongue, self.call = guardian.languages(s["dil"]), guardian.CallBox(s["hitap"])
         self.talk = QCheckBox("Cevapları sesli oku")
         self.talk.setChecked(s["konusma_acik"])
         self.camera = QSpinBox()
@@ -212,7 +213,7 @@ class SettingsDialog(QDialog):
         self.model.setCurrentIndex(max(0, self.model.findData(s["gemini_model"])))
         form = QFormLayout()
         form.setSpacing(12)
-        for title, w in (("Asistanın adı", self.name), ("Senin adın", self.user), ("Şehir", self.city),
+        for title, w in (("Asistanın adı", self.name), ("Senin adın", self.user), ("Sana ne diyeyim", self.call), ("Dil", self.tongue), ("Şehir", self.city),
                          ("Jarvis'in sesi", self.live_voice),
                          ("Kamera no", self.camera), ("Yukarıdaki ekran", self.upper), ("Gemini anahtarı", self.key),
                          ("Gemini modeli", self.model)):
@@ -262,7 +263,7 @@ class SettingsDialog(QDialog):
     def save(self):
         self.core.settings.update(
             asistan_ses=self.loud.value(), arka_ses=self.air.value() > 0, arka_duzey=self.air.value() or self.before["arka_duzey"], video_kis=self.duck.isChecked(), acilis=self.intro.isChecked(),
-            asistan_adi=self.name.text().strip() or "Jarvis", kullanici_adi=self.user.text().strip() or "Efendim",
+            asistan_adi=self.name.text().strip() or "Jarvis", kullanici_adi=self.user.text().strip() or "Efendim", hitap=self.call.value(), dil=self.tongue.currentData() or "tr", tanisildi=True,
             sehir=self.city.text().strip(), konusma_acik=self.talk.isChecked(),
             kamera_no=self.camera.value(), sormadan=self.direct.isChecked(), bekci=self.guard.isChecked(), izle_ekran=self.watch.isChecked(), izle_hep=self.always.isChecked(), sesle_ac=self.wake.isChecked(), alkisla_ac=self.clap.isChecked(), soz_kes=self.barge.isChecked(), ses_ayikla=self.sift.isChecked(),
             canli_ses=self.live.isChecked(), canli_ses_adi=self.live_voice.currentData(),
@@ -835,9 +836,21 @@ class MainWindow(QMainWindow):
             act.setChecked(card.isVisible())
 
     def first_run(self):
-        """İzinler bir kez sorulur. Gemini anahtarı istenmez; yoksa hazır komutlar yine çalışır."""
+        """Dil, ad ve hitap, sonra izinler bir kez sorulur. Gemini anahtarı istenmez; yoksa hazır komutlar yine çalışır."""
+        if not self.core.settings["tanisildi"]:
+            return self.open_meet()
         if not self.core.settings["izin_soruldu"]:
             self.open_permissions()
+
+    def open_meet(self):
+        self.sheet = dialog = guardian.MeetDialog(self, self.core)
+
+        def met():
+            self._refresh_names()
+            self.first_run()
+            self.core.greet()
+        dialog.accepted.connect(met)
+        dialog.open()
 
     def open_permissions(self):
         waking = self.core.settings["uyandirma"]
@@ -1058,28 +1071,48 @@ class MainWindow(QMainWindow):
             self.weather_card.update()
 
     def _private(self):
+        """Özel sohbet: 1136 gibi özel şifreyle doğrudan buraya girilir. Konuşulanlar geçmişe yazılmaz."""
         page = QWidget()
         box = QVBoxLayout(page)
-        box.setContentsMargins(60, 46, 60, 40)
-        box.setSpacing(16)
+        box.setContentsMargins(60, 40, 60, 36)
+        box.setSpacing(12)
         self.welcome = label("", "title")
-        self.kerem_card = button("", self.open_vault, "card")
-        self.secret = button("İz bırakmayan sohbet: kapalı", self.toggle_secret, "card", checkable=True)
-        box.addWidget(self.welcome)
-        box.addWidget(label("Özel mod açık. Buradan çıkınca her şey yeniden kilitlenir.", "dim"))
-        box.addSpacing(14)
-        cards = (self.kerem_card, button("Günlük brifing\nHava, haberler, bilgisayarın", self.briefing, "card"), self.secret,
-                 button("Ana ekrana geç\nÖzel mod açık kalır", lambda: self.pages.setCurrentIndex(self.HOME), "card"))
-        grid = QGridLayout()
-        grid.setSpacing(16)
-        for i, card in enumerate(cards):
-            card.setMinimumHeight(120)
-            grid.addWidget(card, i // 2, i % 2)
-        box.addLayout(grid)
+        head = QHBoxLayout()
+        head.addWidget(self.welcome)
+        head.addStretch()
+        self.kerem_card = button("Notlarım ve geçmiş", self.open_vault)
+        for b in (self.kerem_card, button("Günlük brifing", self.briefing), button("Ana ekrana geç", lambda: self.pages.setCurrentIndex(self.HOME)), button("Kilitle ve çık", self.lock)):
+            head.addWidget(b)
+        box.addLayout(head)
+        self.talk = QTextBrowser()
+        self.talk.setOpenLinks(False)
+        self.talk.document().setMaximumBlockCount(400)
+        self.talk.setAccessibleName("Özel sohbet")
+        box.addWidget(self.talk, 1)
+        row = QHBoxLayout()
+        self.whisper = QLineEdit()
+        self.whisper.setObjectName("command")
+        self.whisper.setFixedHeight(48)
+        self.whisper.setPlaceholderText("Buraya yaz, aramızda kalsın")
+        self.whisper.returnPressed.connect(self.send_private)
+        row.addWidget(self.whisper, 1)
+        send = button("Gönder", self.send_private, "send")
+        send.setFixedSize(110, 48)
+        row.addWidget(send)
+        box.addLayout(row)
+        self.secret = button("", self.toggle_secret, checkable=True)
+        foot = QHBoxLayout()
+        foot.addWidget(label("Yazdıkların yanıt için Gemini'ye gider. Çıkınca bu sohbet silinir.", "dim"))
+        foot.addStretch()
+        foot.addWidget(self.secret)
+        box.addLayout(foot)
         self.toggle_secret()
-        box.addStretch()
-        box.addWidget(button("Kilitle ve çık", self.lock), alignment=Qt.AlignmentFlag.AlignRight)
         return page
+
+    def send_private(self):
+        text = self.whisper.text()
+        self.whisper.clear()
+        self.core.submit(text)
 
     def _vault(self):
         page = QWidget()
@@ -1153,11 +1186,15 @@ class MainWindow(QMainWindow):
 
     def _refresh_names(self):
         user, name = self.core.settings["kullanici_adi"], self.core.name
+        if dil.now != self.core.settings["dil"]:
+            dil.use(self.core.settings["dil"])
+            if self.core.live.active:            # açık konuşma eski dilde kalmasın
+                self.core.live.stop()
+                self.core.mic_on()
         self.setWindowTitle(name)
         self.brand.setText(hud.cased(name))
         self._layout()
-        self.welcome.setText(f"Hoş geldin {user}")
-        self.kerem_card.setText(f"{user}\nYaptıklarımız ve notların, şifreli")
+        self.welcome.setText(f"Hoş geldin {store.call(self.core.settings)}")
         self.vault_title.setText(user)
 
     def _clock(self):
@@ -1185,6 +1222,8 @@ class MainWindow(QMainWindow):
             self.unlock()
 
     def show_message(self, who, text):
+        if who == "bilgi":
+            text = dil.tr(text)
         if who == "asistan":
             who = self.core.settings["kisilik"]
         dim = Skin.now.dim
@@ -1197,12 +1236,14 @@ class MainWindow(QMainWindow):
             if who == "sen":
                 self.asked.setText(text if len(text) < 80 else text[:77] + "…")
                 self.caption.clear()
+        elsewhere = self.core.private_chat and self.private
+        log = self.talk if elsewhere else self.chat           # özel sohbet ana ekrandaki sohbete karışmaz
         body = html.escape(text).replace("\n", "<br>")
         if who == "bilgi":
-            self.chat.append(f'<p style="color:{dim}">{body}</p>')
+            log.append(f'<p style="color:{dim}">{body}</p>')
         else:
-            self.chat.append(f'<p><span style="color:{color}; font-size:12px; font-weight:600">{html.escape(hud.cased(title))}</span><br>{body}</p>')
-        bar = self.chat.verticalScrollBar()
+            log.append(f'<p><span style="color:{color}; font-size:12px; font-weight:600">{html.escape(hud.cased(title))}</span><br>{body}</p>')
+        bar = log.verticalScrollBar()
         QTimer.singleShot(0, lambda: bar.setValue(bar.maximum()))   # yeni satır yerleştikten sonra
 
     def _work_state(self, state):
@@ -1606,10 +1647,16 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------- özel mod
     def unlock(self):
-        self.private = True
+        """Özel sohbeti açar: iz bırakmaz, konuşulanlar geçmişe yazılmaz."""
+        again, self.private = self.private, True
         self._dress(self.core.settings["kisilik"])
+        self.secret.setChecked(True)
+        self.toggle_secret()
         self.pages.setCurrentIndex(self.PRIVATE)
-        self.core.speaker.say(f"Hoş geldin {self.core.settings['kullanici_adi']}. Özel mod açık.")
+        self.whisper.setFocus()
+        if not again:
+            hello = f"Hoş geldin {store.call(self.core.settings)}. Özel sohbetindesin, burada konuştuklarımızı saklamıyorum."
+            self.core.reply(hello)
 
     def lock(self):
         self._save_notes()
@@ -1676,10 +1723,12 @@ class MainWindow(QMainWindow):
 
     def toggle_secret(self):
         on = self.secret.isChecked()
-        self.secret.setText("İz bırakmayan sohbet: açık\nGeçmişe hiçbir şey yazılmıyor" if on else
-                            "İz bırakmayan sohbet: kapalı\nAçarsan geçmişe hiçbir şey yazılmaz")
+        self.secret.setText("İz bırakmama: açık" if on else "İz bırakmama: kapalı")
+        self.secret.setToolTip("Açıkken konuştuklarımız geçmişe yazılmaz.")
         if self.core.private_chat and not on:
-            self.chat.clear()
+            self.talk.clear()
+            self.asked.clear()
+            self.caption.clear()
         self.core.set_private_chat(on)
 
     def briefing(self):

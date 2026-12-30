@@ -12,7 +12,7 @@ import numpy as np
 import sounddevice as sd
 
 from .clap import Clap
-from . import persona
+from . import dil, persona
 from .floor import Boost, Echo, Floor, Gate
 from .store import MODELS
 from .tools import fold
@@ -186,7 +186,8 @@ class Speaker:
             try:
                 shelf = win32com.client.Dispatch("SAPI.SpObjectTokenCategory")
                 shelf.SetId(rf"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\{place}\Voices", False)
-                turkish = [x for x in shelf.EnumerateTokens() if "TRTR" in x.Id.upper() or "41F" in x.Id.upper() or "TURKISH" in x.GetDescription().upper()]
+                turkish = [x for x in shelf.EnumerateTokens() if "TRTR" in x.Id.upper() or "41F" in x.Id.upper() or "TURKISH" in x.GetDescription().upper()] if not dil.foreign() else [
+                    x for x in shelf.EnumerateTokens() if re.search(rf"_{dil.now[:2]}[A-Z]{{2}}_|_{dil.now[:2]}-", x.Id, re.I) or f" {dil.NAMES[dil.now][1].split()[0]} " in x.GetDescription() + " "]
             except pythoncom.com_error:
                 continue
             if turkish:
@@ -288,6 +289,14 @@ def wakes(text: str, *names: str) -> bool:
     """"Jarvis uyan" ya da "uyan Jarvis". Bitişik yazılmış hâli ("cervisuyan") de sayılır; "uyanma" sayılmaz."""
     words = re.findall(r"\w+", fold(text))
     like = lambda a, b, least: difflib.SequenceMatcher(None, a, b).ratio() >= least
+    if dil.foreign():                       # "Jarvis, wach auf": kısa sözde hem ad hem o dildeki "uyan"
+        flat = lambda t: re.sub(r"[\W_]+", "", fold(t).lower())
+        said = flat(text)
+        called = any(n in text.lower() for n in dil.CALLED) or any(like(_sound(w), _sound(n), .75) for w in words for n in names)
+        if called and len(said) < 40 and any(flat(w) in said for w in (dil.wake(), "wake up")):
+            return True
+        if called and dil.opener() and difflib.SequenceMatcher(None, said, flat(dil.opener())).ratio() >= .85:
+            return True
     for i, word in enumerate(words):
         if like(word, "uyan", .8) and not word.endswith("ma"):
             if any(like(_sound(w), _sound(n), .75) for w in words[max(0, i - 2):i] + words[i + 1:i + 3] for n in names):
@@ -331,7 +340,7 @@ class WakeWord:
         audio = audio[-size:] * min(8.0, 0.8 / (float(np.abs(audio).max()) or 1.0))
         audio = np.concatenate([audio, np.zeros(size - len(audio))]).astype(np.float32)
         sound = np.ascontiguousarray(model.feature_extractor(audio)[None, :, :self.WINDOW * 100], dtype=np.float32)
-        words = Tokenizer(model.hf_tokenizer, True, task="transcribe", language="tr")
+        words = Tokenizer(model.hf_tokenizer, True, task="transcribe", language=dil.whisper() or "en")
         prompt = [*words.sot_sequence, words.no_timestamps]
         found = model.model.generate(model.model.encode(ctranslate2.StorageView.from_array(sound)), [prompt], beam_size=1,
                                      max_length=len(prompt) + 24, return_no_speech_prob=True)[0]
@@ -516,8 +525,8 @@ class Listener:
         peak = float(np.abs(audio).max()) or 1.0
         audio = audio * min(8.0, 0.8 / peak)
         segments, _ = self.load().transcribe(
-            audio.astype(np.float32), language="tr", beam_size=2, vad_filter=True, condition_on_previous_text=False,
-            without_timestamps=True, initial_prompt=f"{self.settings['asistan_adi']}, YouTube'u aç, sesi kıs, hava durumu.")
+            audio.astype(np.float32), language=dil.whisper(), beam_size=2, vad_filter=True, condition_on_previous_text=False,
+            without_timestamps=True, initial_prompt=self.settings['asistan_adi'] + ("." if dil.foreign() else ", YouTube'u aç, sesi kıs, hava durumu."))
         return " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.7).strip()
 
     def _run(self, run_id):

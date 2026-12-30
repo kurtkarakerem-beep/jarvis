@@ -10,7 +10,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPixmap, QRadialGradient
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout, QWidget
 
-from . import cams, face
+from . import cams, dil, face
 from .hud import DISPLAY, font, ink, Skin, text
 from .rings import Rings
 from .tools import ToolError
@@ -143,6 +143,110 @@ def line(words, name="", wrap=True):
     return w
 
 
+def languages(code) -> QComboBox:
+    """Bütün diller; yazarak da aranır."""
+    pick = QComboBox()
+    pick.setProperty("oldugu_gibi", True)
+    pick.setEditable(True)
+    pick.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+    for key, own, english in dil.LANGS:
+        pick.addItem(own if own == english else f"{own}  ·  {english}", key)
+    pick.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+    pick.completer().setCompletionMode(pick.completer().CompletionMode.PopupCompletion)
+    pick.setCurrentIndex(max(0, pick.findData(code)))
+    pick.lineEdit().editingFinished.connect(lambda: pick.setEditText(pick.itemText(pick.currentIndex())))      # yarım yazı kalmasın
+    return pick
+
+
+class CallBox(QComboBox):
+    """"Sana ne diyeyim?": hazır seçenekler ya da kendi yazdığı."""
+    READY = ("Adımla seslen", "Efendim", "Reisim", "Patron", "Hocam", "Kaptan")
+
+    def __init__(self, call=""):
+        super().__init__()
+        self.setEditable(True)
+        self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.addItems(self.READY)
+        ready = next((i for i, x in enumerate(self.READY) if x.lower() == call.lower()), None)
+        if ready is not None:
+            self.setCurrentIndex(ready)
+        elif call:
+            self.setCurrentIndex(-1)            # seçenekler çevrilince yazılan söz silinmesin
+            self.setEditText(call)
+        else:
+            self.setCurrentIndex(0)
+
+    def value(self) -> str:
+        said = " ".join(self.currentText().split())[:30]
+        if not said or said in (self.READY[0], self.itemText(0)):
+            return ""
+        return said.lower() if said in self.READY else said
+
+
+class MeetDialog(QDialog):
+    """İlk açılış: dil, ad ve hitap. İzinlerden önce, bir kez sorulur."""
+
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core, s, new = core, core.settings, not core.settings["izin_soruldu"]
+        self.setWindowTitle("Tanışalım")
+        self.setMinimumWidth(560)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(34, 30, 34, 28)
+        box.setSpacing(8)
+        box.addWidget(line("Tanışalım", "title"))
+        box.addWidget(line("Seninle nasıl konuşayım? Hepsini sonra Ayarlar'dan değiştirebilirsin.", "dim"))
+        self.start = s["dil"]
+        self.tongue = languages(dil.system_code() if new else s["dil"])
+        self.name = QLineEdit("" if s["kullanici_adi"] == "Efendim" else s["kullanici_adi"])
+        self.name.setPlaceholderText("Adını yaz")
+        self.name.setMaxLength(40)
+        self.call = CallBox(s["hitap"] or ("" if new else "reisim"))
+        for title, w in (("Dil", self.tongue), ("Adın ne?", self.name), ("Sana ne diyeyim?", self.call)):
+            box.addSpacing(8)
+            box.addWidget(line(title))
+            w.setAccessibleName(title)
+            box.addWidget(w)
+        box.addWidget(line("Listeden seç ya da istediğin sözü yaz.", "dim"))
+        box.addSpacing(8)
+        self.sample = line("", "title")
+        self.sample.setStyleSheet("font-size: 17px")
+        box.addWidget(self.sample)
+        self.note = line("", "dim")
+        box.addWidget(self.note)
+        row = QHBoxLayout()
+        row.addStretch()
+        ok = QPushButton("Devam")
+        ok.setObjectName("primary")
+        ok.setDefault(True)
+        ok.clicked.connect(self.save)
+        row.addWidget(ok)
+        box.addLayout(row)
+        self.name.textChanged.connect(self.show_sample)
+        self.call.editTextChanged.connect(self.show_sample)
+        self.tongue.currentIndexChanged.connect(self.speak)
+        self.speak()
+        self.name.setFocus()
+
+    def speak(self, *_):
+        code = self.tongue.currentData() or "tr"
+        dil.use(code)
+        self.note.setText("" if dil.packed(code) or self.core.brain.ready else "Bu dilin ekran yazıları Gemini ile çevrilir. Ayarlar'a anahtarını koyana kadar İngilizce görünür.")
+        self.show_sample()
+
+    def show_sample(self, *_):
+        called = self.call.value() or self.name.text().strip()
+        self.sample.setText(f"“Selam {called}, ne yaptın, iyi misin? Ben hazırım.”" if called else "")
+
+    def save(self):
+        self.core.settings.update(dil=self.tongue.currentData() or "tr", kullanici_adi=self.name.text().strip() or "Efendim", hitap=self.call.value(), tanisildi=True)
+        self.accept()
+
+    def reject(self):
+        """Kapatılırsa seçilenler geçerli olsun; bir daha sorulmasın."""
+        self.save()
+
+
 class PermissionDialog(QDialog):
     """Neye izin verildiği tek yerde. İstenince “izinler” sözüyle yeniden açılır."""
     ROWS = (("canli_izin", "Mikrofonla canlı konuş", "Sesin yanıt için Google Gemini'ye gider."),
@@ -165,12 +269,10 @@ class PermissionDialog(QDialog):
         box.setSpacing(4)
         box.addWidget(line("Şunlara izin veriyor musun?", "title"))
         box.addWidget(line("Hepsi senin seçimin. Sonra değiştirmek için “izinler” de.", "dim"))
-        self.name, self.code = QLineEdit("" if fresh else s["kullanici_adi"]), QLineEdit()
+        self.code = QLineEdit()
         if fresh:
-            self.name.setPlaceholderText("Sana nasıl sesleneyim?")
             self.code.setPlaceholderText("Özel notların için bir sayı şifresi, en az 4 rakam (istersen)")
             self.code.setEchoMode(QLineEdit.EchoMode.Password)
-            box.addWidget(self.name)
             box.addWidget(self.code)
         self.boxes = {}
         for key, title, about in self.ROWS:
@@ -203,8 +305,6 @@ class PermissionDialog(QDialog):
             return
         picked = {key: check.isChecked() for key, check in self.boxes.items()}
         follow, guard, away = picked.pop("yuz_takip"), picked.pop("yuz_kilit"), picked.pop("yuz_yok")
-        if self.name.text().strip():
-            picked["kullanici_adi"] = self.name.text().strip()
         if code:
             for which in ("ozel", "kerem"):
                 self.core.pins.change(which, code)

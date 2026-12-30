@@ -10,6 +10,7 @@ from datetime import timedelta
 
 from . import about, cams, control, games, guard, tools
 from .hologram import MODELS, find
+from .store import call
 from .tools import NotFound, ToolError, fold
 
 _NUMBERS = {"sifir": 0, "bir": 1, "iki": 2, "uc": 3, "dort": 4, "bes": 5, "alti": 6, "yedi": 7, "sekiz": 8, "dokuz": 9,
@@ -472,7 +473,7 @@ class CommandRouter:
         return "Buldum: " + ", ".join(h.name for h in hits[:4])
 
     def briefing(self) -> str:
-        parts = [f"Merhaba {self.settings['kullanici_adi']}.", tools.date_text(), tools.time_text()]
+        parts = [f"Merhaba {call(self.settings)}.", tools.date_text(), tools.time_text()]
         jobs = [tools.system_status, lambda: tools.news(3)]
         if self.settings["sehir"]:
             jobs.insert(0, lambda: tools.weather(self.settings["sehir"]))

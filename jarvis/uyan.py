@@ -13,6 +13,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import dil
 from .store import DATA, Settings
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -158,6 +159,7 @@ def main() -> int:
             return go
         looked, go = time.monotonic(), True
         names = [settings["asistan_adi"], "Jarvis"]
+        dil.use(settings["dil"])
         try:
             word = WakeWord(ear, lambda: names, lambda: False, lambda: None)
             if listen(word, ear, alive, names, settings["alkisla_ac"]):
