@@ -7,7 +7,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import persona
+from . import dil, persona
 
 # İlki asıl ses (canlı konuşma ve JARVIS V3 ile aynı). Ötekilerin tınısı farklıdır; yalnız o yanıt vermezse, kısa süre kullanılır.
 MAIN = "gemini-2.5-flash-native-audio-latest"
@@ -96,8 +96,8 @@ class Reader:
         model = MODELS[Reader.model % len(MODELS)]
         return Quick(client.aio.live.connect(model=model, config={
             **({"thinking_config": {"thinking_budget": 0}} if model == MAIN else {}),
-            "response_modalities": ["AUDIO"], "system_instruction": PROMPT + persona.ALL[job.who].tone,
-            "speech_config": {"voice_config": {"prebuilt_voice_config": {"voice_name": job.voice}}, "language_code": "tr-TR"}}))
+            "response_modalities": ["AUDIO"], "system_instruction": (PROMPT if not dil.foreign() else PROMPT.replace("Türkçe", dil.name() + " dilinde")) + persona.ALL[job.who].tone,
+            "speech_config": {"voice_config": {"prebuilt_voice_config": {"voice_name": job.voice}}, **dil.speech()}}))
 
     async def _serve(self):
         job = None
@@ -105,11 +105,11 @@ class Reader:
             job = job or await self._inbox.get()
             if Reader.model and time.monotonic() - Reader.moved > self.BACK:
                 Reader.model = 0
-            who, voice, count, opened, model = job.who, job.voice, 0, False, Reader.model
+            who, voice, count, opened, model, tongue = job.who, job.voice, 0, False, Reader.model, dil.now
             try:
                 async with self._connect(job) as session:
                     opened = True
-                    while job and (job.who, job.voice) == (who, voice) and count < 25:
+                    while job and (job.who, job.voice, dil.now) == (who, voice, tongue) and count < 25:
                         whole = await self._speak(session, job) if job.text else True
                         count, job = count + 1, None
                         self._failures = 0

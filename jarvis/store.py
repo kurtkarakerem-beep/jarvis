@@ -26,6 +26,9 @@ MODELS = HOME / "models"
 DEFAULTS = {
     "asistan_adi": "Jarvis",
     "kullanici_adi": "Efendim",
+    "hitap": "",                # Jarvis sana ne desin: "reisim", "efendim"...; boşsa adın
+    "dil": "tr",                # konuşma, dinleme ve ekran dili (jarvis/dil.py)
+    "tanisildi": False,         # dil, ad ve hitap bir kez sorulur
     "sehir": "",
     "konusma_acik": True,
     "surekli_dinle": False,
@@ -65,6 +68,12 @@ DEFAULTS = {
     "kartlar": [],              # sade ekranda ayrıca açık duran kartlar
     "ust_ekran": 0,             # "yukarıdaki ekran" hangisi; 0 kendisi bulur
 }
+
+
+def call(settings) -> str:
+    """Kullanıcıya nasıl seslenilecek."""
+    name = settings["hitap"].strip() or settings["kullanici_adi"].strip() or "Efendim"
+    return "efendim" if name == "Efendim" else name
 
 
 def _write_atomic(path: Path, data: bytes) -> None:

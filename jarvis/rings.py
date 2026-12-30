@@ -13,6 +13,8 @@ from PyQt6.QtCore import QLineF, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 from PyQt6.QtWidgets import QWidget
 
+from . import dil
+
 
 def block(r0, r1, start, span) -> QPainterPath:
     """Halkadan bir dilim; açı derece, yarıçap 0-1."""
@@ -116,8 +118,9 @@ class Rings:
             p.drawArc(QRectF(-r * .235, -r * .235, r * .47, r * .47), int((k * 120 + 12) * 16), 78 * 16)
         p.restore()
         if mark:
-            from .logo import draw
-            draw(p, 0, 0, r * .30 * (1 + .05 * e + .10 * min(1.0, level)), s, int(255 * born), ring=False)
+            from .logo import draw, stamp
+            size = r * (.30 if born >= 1 else .30 + .16 * math.sin(math.pi * born)) * (1 + .05 * e + .10 * min(1.0, level))
+            stamp(p, size, s) if born >= 1 else draw(p, 0, 0, size, s, born=born)
         p.restore()
 
 
@@ -193,6 +196,6 @@ class Boot(QWidget):
             f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0)
             p.setFont(f)
             rows = self.steps()
-            words = "      ".join(f"{name} {'hazır' if ok else 'kapalı'}" for name, ok in rows[:max(1, int(show * len(rows)))]) if rows else ""
+            words = "      ".join(f"{dil.tr(name)} {'✓' if ok else '–'}" if dil.foreign() else f"{name} {'hazır' if ok else 'kapalı'}" for name, ok in rows[:max(1, int(show * len(rows)))]) if rows else ""
             p.setPen(ink(s.dim, 235 * show))
             p.drawText(QRectF(0, cy + r * 1.12 + h * .09, w, h * .04), Qt.AlignmentFlag.AlignCenter, words)
