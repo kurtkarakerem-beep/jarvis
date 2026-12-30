@@ -376,9 +376,15 @@ Kalkınca kilitlemesini istemezsen "yüzüm kaybolunca kilitleme" de. Kamera ba�
 
 "İzinler" deyince neye izin verdiğini görür, değiştirirsin. "Güncelle" deyince yeni sürüm varsa sorar, dosyayı doğrular, eskisini yedekleyip kurar.
 
-## Özel mod
+## Özel sohbet
 
-İlk açılıştaki izinler ekranında seçtiğin sayı şifresini yazı kutusuna yaz. İçeride kendi adına tıklayınca şifre bir kez daha sorulur. Daha önce seçtiğin şifreler değişmez.
+İlk açılıştaki izinler ekranında seçtiğin sayı şifresini yazı kutusuna yaz ya da söyle: doğrudan özel sohbetine girersin. Orada konuşulanlar geçmişe yazılmaz, "Kilitle ve çık" deyince silinir. Yanıt için yazdıkların yine Gemini'ye gider. "Notlarım ve geçmiş" düğmesi şifreyi bir kez daha sorar. Daha önce seçtiğin şifreler değişmez.
+
+## Ad, hitap ve dil
+
+İlk açılışta "Tanışalım" ekranı dilini, adını ve sana ne denmesini istediğini sorar (adın, efendim, patron ya da kendi yazdığın bir söz). Sonra Ayarlar'dan değiştirirsin.
+
+Dil listesinde 110'dan çok dil var. Seçince Jarvis o dilde konuşur, dinler ve ekran yazılarını çevirir. En yaygın diller hazır gelir; ötekiler ilk kullanımda Gemini anahtarınla çevrilip bilgisayarında saklanır. Ekran çevirisi için yalnız programın kendi cümleleri gider, içlerindeki ad, saat ve sayılar gitmez. Söylenecek birleşik bir cevap (örneğin hava durumu) çeviri için bütün gidebilir. Hazır hızlı komutlar Türkçedir; başka dilde aynı işi Gemini anlayıp yapar, bu yüzden anahtar gerekir. Telefon sayfası şimdilik Türkçe.
 
 ## Özellikler
 
@@ -401,7 +407,7 @@ bilgisayarda kalır. Siteler her zaman Chrome'da açılır, Edge hiç kullanılm
 
 1. GitHub'da bir depo aç, adını `jarvis/about.py` içindeki `REPO` satırına yaz (`hesap/depo`).
 2. Her yeni sürümde aynı dosyadaki `VERSION` sayısını büyüt, `python yayin.py` çalıştır. Paketin içinde anahtar ya da kişisel bilgi kalıbı görürse durur.
-3. GitHub'da **Releases > Draft a new release**: etiket `v` ve sürüm (örneğin `v1.0.1`), dosya `yayin/jarvis-1.0.1.zip`. Öteki Jarvis'ler açılışta bunu görür ve haber verir.
+3. GitHub'da **Releases > Draft a new release**: etiket `v` ve sürüm (örneğin `v1.0.2`), dosya `yayin/jarvis-1.0.2.zip`. Öteki Jarvis'ler açılışta bunu görür ve haber verir.
 
 ## Lisans
 

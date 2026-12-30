@@ -34,7 +34,7 @@ def main() -> int:
 
     from PyQt6.QtWidgets import QApplication
 
-    from jarvis import control, logo, tools
+    from jarvis import control, dil, logo, tools
     from jarvis.about import REPO
     from jarvis.core import Core
     from jarvis.ui import MainWindow
@@ -58,6 +58,8 @@ def main() -> int:
     core.faces.start()
     control.show_hands()
     window = MainWindow(core)
+    watcher = dil.dresser(app)              # yazılar seçilen dile döner
+    watcher.dressed.connect(window._layout)
     core.brain.warm()
     window.show()
     if core.settings["acilis"]:
@@ -79,7 +81,8 @@ def main() -> int:
         except OSError as e:
             print("Telefon bağlantısı açılamadı:", e)
     core.droid.start()
-    core.greet()
+    if core.settings["tanisildi"]:        # ilk açılışta önce adı sorulur
+        core.greet()
     core.timers.restore()
     if core.settings["uyandirma"]:
         threading.Thread(target=core.set_waking, args=(True,), daemon=True, name="uyandirma").start()

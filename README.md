@@ -1,9 +1,9 @@
 # Jarvis
 
-Bilgisayarını Türkçe konuşarak kullanmanı sağlayan masaüstü asistanı. Ücretsiz, reklamsız ve kodu açık.
+Bilgisayarını konuşarak kullanmanı sağlayan masaüstü asistanı. Türkçe başlar; ilk açılışta 110'dan çok dilden birini seçersin. Ücretsiz, reklamsız ve kodu açık.
 
 **Geliştiriciler:** Kerem Kurtkara ve Bora Çarkçı. Kod Claude Code ile yazıldı.
-**Sürüm:** 1.0.1, 31.12.2026
+**Sürüm:** 1.0.2, 31.12.2026
 
 ## Neler yapar
 
@@ -20,9 +20,9 @@ Windows 10 ya da 11 (64 bit) yeter. Python ya da başka bir şey kurman gerekmez
 
 1. **Releases** bölümünden `jarvis-....zip` dosyasını indir. Zip'e sağ tıkla, **Tümünü ayıkla** de.
 2. `BASLAT.bat` dosyasına çift tıkla. Windows "bilinmeyen yayımcı" diye sorarsa **Ek bilgi > Yine de çalıştır** de. İlk açılışta yaklaşık 1 GB iner, internet hızına göre 5-20 dakika sürer; diskte 3 GB boş yer olsun. Kurulum masaüstüne Jarvis simgesini koyar, sonra onunla açarsın.
-3. İzinler ekranında istediklerini seç.
+3. Jarvis dilini, adını ve sana ne demesini istediğini sorar. Sonra izinler ekranında istediklerini seç.
 
-Hazır komutlar anahtarsız çalışır. Sohbet ve canlı konuşma için herkes kendi ücretsiz Gemini anahtarını [Google AI Studio](https://aistudio.google.com/apikey)'dan alıp **Ayarlar**'a yapıştırır. Anahtar o bilgisayarda şifreli saklanır.
+Hazır komutlar anahtarsız çalışır. Sohbet ve canlı konuşma için herkes kendi ücretsiz Gemini anahtarını [Google AI Studio](https://aistudio.google.com/apikey)'dan alıp **Ayarlar**'a yapıştırır. Türkçe dışındaki dillerde komutları da Gemini anlar, bu yüzden anahtar gerekir. Anahtar o bilgisayarda şifreli saklanır.
 
 ## Mac (deneme sürümü)
 
