@@ -1,0 +1,52 @@
+# Jarvis
+
+Bilgisayarını Türkçe konuşarak kullanmanı sağlayan masaüstü asistanı. Ücretsiz, reklamsız ve kodu açık.
+
+**Geliştiriciler:** Kerem Kurtkara ve Bora Çarkçı. Kod Claude Code ile yazıldı.
+**Sürüm:** 1.0.0, 30.12.2026
+
+## Neler yapar
+
+- Konuşarak ya da yazarak uygulama, pencere, ses, dosya ve internet işlerini yapar.
+- İzin verirsen ekranını görür, fareyi ve klavyeyi kullanıp işi bitirir.
+- Elini kamerayla izler: pencere taşırsın, hologram parçalarına ayırırsın.
+- Kabloyla bağlı Android telefonu yönetir. Telefonun tarayıcısından da konuşabilirsin.
+- Yüzünü takip eder, istersen sen kalkınca ya da tanımadığı bir yüz görünce ekranı kilitler, dönünce açar.
+- Londra, Finlandiya, Singapur, Yeni Zelanda ve İzlanda'nın herkese açık kameralarını gösterir; Türkiye'de il adını söyleyince belediyenin canlı yayınını, yoksa aramayı tarayıcıda açar.
+
+## Kurulum
+
+Windows 10 ya da 11 ve [Python 3.12](https://www.python.org/downloads/) gerekir.
+
+1. **Releases** bölümünden `jarvis-....zip` dosyasını indir ve bir klasöre çıkar.
+2. `BASLAT.bat` dosyasına çift tıkla. İlk açılışta gerekenler iner, birkaç dakika sürer. Kurulum masaüstüne Jarvis simgesini koyar, sonra onunla açarsın.
+3. İzinler ekranında istediklerini seç.
+
+Hazır komutlar anahtarsız çalışır. Sohbet ve canlı konuşma için herkes kendi ücretsiz Gemini anahtarını [Google AI Studio](https://aistudio.google.com/apikey)'dan alıp **Ayarlar**'a yapıştırır. Anahtar o bilgisayarda şifreli saklanır.
+
+## Mac (deneme sürümü)
+
+Apple çipli (M1 ve sonrası) Mac, macOS 14 ve [Python 3.12](https://www.python.org/downloads/) gerekir. Gerçek bir Mac'te henüz denenmedi.
+
+1. Klasörü aç, `BASLAT.command` dosyasına çift tıkla. Mac engellerse Sistem Ayarları, Gizlilik ve Güvenlik bölümünde "Yine de Aç"a bas.
+2. Kurulum bitince Jarvis, Uygulamalar klasörüne ve masaüstüne gelir.
+3. İzinleri sorunca ver: Mikrofon, Kamera, Ekran Kaydı, Erişilebilirlik. Ekran Kaydı'ndan sonra Jarvis'i yeniden aç.
+
+Mac'te henüz olmayanlar: pencere taşıma ve düğmeye adıyla basma, oyun oynama ve Paint'te çizim, USB ile telefon, Bluetooth radarı, yüz kilidi, parlaklık.
+
+## Bilgisayarıma ne yapar, ne yapmaz
+
+- Kendi kendine istek üretmez. Yaptığı işi ekranda yazar, "dur" deyince durur.
+- Para göndermez, şifre girmez, silmeden önce sorar.
+- Canlı konuşurken sesin, izin verdiysen ekranın ve kameran yanıt için Google Gemini'ye gider. Ücretsiz Gemini kullanımında Google bu içeriği inceleyebilir.
+- Yüz bilgin, notların ve anahtarın bilgisayarından çıkmaz.
+- Yüz kilidi bir kolaylıktır, Windows şifrenin yerine geçmez: düz bir kamerayı iyi bir fotoğraf kandırabilir.
+- Reklam ve ücretli yükseltme yoktur, olmayacak.
+
+## Lisans ve kaynaklar
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): ticari olmayan her amaçla kullanabilir, değiştirebilir ve paylaşabilirsin; satamazsın. Bazı bölümler Alp Ünlü'nün [JARVIS V3](https://github.com/alpunlu12-commits/jarvis) projesinden aynı lisansla uyarlandı ([bildirim](LISANS-JARVIS-V3.md)).
+
+Kullanılan her şeyin listesi uygulamada **Diğer > Hakkında** bölümündedir. Ekran ve hologramlar kodla çizilir, arka ses kodla üretilir; hazır resim ya da müzik yoktur.
+
+Bu bir hayran projesidir, Marvel ile bağı yoktur. Filmlerden ses ya da görsel kullanılmadı.
