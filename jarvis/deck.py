@@ -31,6 +31,10 @@ SLIM = {"bas_sol": (0, 24, 14, 592, 44), "haber": (0, 24, 66, 592, 470), "sohbet
 # sade ekran: solda saat, hava, sohbet; sağda bilgisayar, takvim, yaptıkları. Ötekiler "Kartlar"dan açılır.
 PLAIN = {"saat": (0, 0, 0, 640, 236), "hava": (0, 0, 262, 640, 236), "sohbet": (0, 0, 524, 640, 636),
          "sistem": (1, 0, 0, 640, 262), "takvim": (1, 0, 288, 640, 236), "yapilan": (1, 0, 550, 640, 610)}
+# geniş pencerede sade ekran: kartların arasına canlı göstergeler girer (LIVE, aynı ölçüyle)
+DENSE = {"sistem": (0, 0, 0, 640, 215), "sohbet": (0, 0, 640, 640, 520),
+         "saat": (1, 0, 0, 640, 190), "hava": (1, 0, 214, 640, 180), "takvim": (1, 0, 850, 640, 112), "yapilan": (1, 0, 986, 640, 174)}
+LIVE = {"strip": (0, 0, 236, 640, 382), "web": (1, 0, 414, 312, 218), "stream": (1, 0, 646, 312, 186), "pulse": (1, 328, 414, 312, 418)}
 
 
 class Head(Panel):

@@ -1,7 +1,7 @@
 """Sade ekranın gösterge panelleri: modül küresi, alt şerit ve reaktörün yuvası.
 
 Uydurma veri yok: küredeki noktalar bu programın gerçek modülleri, çizgiler aralarındaki gerçek bağlar;
-şeritte reaktörün kuşağı, işlemcinin çekirdekleri, internet ve disk trafiği var. Hepsi bu uygulama için kodla çizildi.
+göstergelerde reaktörün kuşağı, işlemcinin çekirdekleri, internet ve disk trafiği var. Hepsi bu uygulama için kodla çizildi.
 """
 from __future__ import annotations
 
@@ -173,12 +173,16 @@ class Strip(Live):
     def paintEvent(self, _):
         p, s, w, h = QPainter(self), Skin.now, self.width(), self.height()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        shares, gap, x = (.27, .22, .28, .23), 9, 1.0
-        for share, draw in zip(shares, (self._reactor, self._cores, self._net, self._disk)):
-            box = QRectF(x, 1, (w - 2 - 3 * gap) * share, h - 2)
-            chrome(p, box, s)
-            draw(p, box.adjusted(12, 5, -12, -8), s)
-            x = box.right() + gap
+        parts, gap = ((self._reactor, .27), (self._cores, .22), (self._net, .28), (self._disk, .23)), 9
+        rows = [parts] if w > h * 3 else [((self._reactor, .56), (self._cores, .44)), ((self._net, .56), (self._disk, .44))]      # yan sütunda iki sıra
+        tall = (h - 2 - gap * (len(rows) - 1)) / len(rows)
+        for n, row in enumerate(rows):
+            x = 1.0
+            for draw, share in row:
+                box = QRectF(x, 1 + n * (tall + gap), (w - 2 - (len(row) - 1) * gap) * share, tall)
+                chrome(p, box, s)
+                draw(p, box.adjusted(12, 5, -12, -8), s)
+                x = box.right() + gap
 
     def _head(self, p, box, s, name, value=""):
         f = font(11, 500, DISPLAY)
@@ -188,8 +192,8 @@ class Strip(Live):
             p.drawText(QRectF(box.left(), box.top(), box.width() - 26, 16), RIGHT | Qt.AlignmentFlag.AlignVCenter, value)
 
     def _reactor(self, p, box, s):
-        """Reaktörün beş kuşağı; dolan çubuk sıradaki kuşağa kalan süre."""
-        gen, left = self.view.gen(), self.view.wait()
+        """Reaktörün beş kuşağı; dolan çubuk sıradaki kuşak için yapılan konuşmalar."""
+        gen, charge = self.view.gen(), self.view.charge()
         now, beat = int(gen), .5 + .5 * math.sin(time.monotonic() * 3)
         self._head(p, box, s, "Reaktör", f"{now + 1}/{reaktor.LAST + 1}")
         step, y = box.width() / 5, box.top() + 20 + (box.height() - 50) / 2
@@ -210,14 +214,14 @@ class Strip(Live):
                 p.drawLines([QLineF(c + reaktor.at(r * .55, a * 360 / inner + 30), c + reaktor.at(r * .85, a * 360 / inner + 30)) for a in range(inner)])
         bar = QRectF(box.left(), box.bottom() - 6, box.width(), 4)
         p.fillRect(bar, ink(s.main, 60))
-        full = 1.0 if left is None else 1 - left / reaktor.STEP
+        full = charge[0] / charge[1] if charge else 1.0
         p.fillRect(QRectF(bar.left(), bar.top(), bar.width() * full, 4), ink(s.accent, 230))
         f = font(11, 500, DISPLAY)
-        text(p, QRectF(box.left(), box.bottom() - 25, box.width() * .72, 16), "Yeni nesil" if left is None else "Sonraki kuşak", s.dim, f)
-        if left is not None:
+        text(p, QRectF(box.left(), box.bottom() - 25, box.width() * .72, 16), "Sonraki kuşak" if charge else "Yeni nesil", s.dim, f)
+        if charge:
             p.setPen(ink(s.text, 235))
             p.setFont(f)
-            p.drawText(QRectF(box.left(), box.bottom() - 25, box.width(), 16), RIGHT | Qt.AlignmentFlag.AlignVCenter, f"{int(left) // 60}:{int(left) % 60:02}")
+            p.drawText(QRectF(box.left(), box.bottom() - 25, box.width(), 16), RIGHT | Qt.AlignmentFlag.AlignVCenter, f"{charge[0]}/{charge[1]}")
 
     def _cores(self, p, box, s):
         """Her çubuk bir çekirdek."""

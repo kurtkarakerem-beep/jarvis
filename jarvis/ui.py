@@ -7,6 +7,7 @@ import re
 import threading
 import time
 
+import psutil
 from PyQt6.QtCore import QBuffer, QPoint, QRect, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QCursor, QGuiApplication, QImage, QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
@@ -19,7 +20,7 @@ from .scan import ScanView
 from .pilot import HandPilot
 from .buddy import Buddy
 from .hud import CoreView, DockItem, GrabFrame, Hud, Panel, PlanPanel, Skin, Straight, SystemPanel, Tab, TimePanel, TopItem, WeatherPanel
-from . import about, cyber, deck, dil, gosterge, guardian, logo, rings, worktop
+from . import about, cyber, deck, dil, gosterge, guardian, logo, reaktor, rings, worktop
 from .live import VOICES as LIVE_VOICES
 
 STYLE = """
@@ -554,6 +555,7 @@ class MainWindow(QMainWindow):
         self._connect()
         self.core_view.become(core.settings["kisilik"], instant=True)
         self._dress(core.settings["kisilik"])
+        self.process = psutil.Process()
         self.clock_timer = QTimer(self)
         self.clock_timer.timeout.connect(self._clock)
         self.clock_timer.start(1000)
@@ -657,6 +659,11 @@ class MainWindow(QMainWindow):
         self.dock = [DockItem(self.hud, icon, words, (lambda _=False, c=say: self.core.submit(c)) if say else (lambda _=False, f=own[icon]: f())) for icon, words, say in dock]
         self.hud.plain = self.core_view.plain = bool(self.core.settings["sade"])
         self.core_view.vitals = lambda: self.system_card.values
+        self.ring = [("Tara", lambda: self.core.submit("etrafı tara")), ("Hologram", lambda: self.show_holo(self.holo.isHidden())), ("Foto çek", lambda: self.core.submit("fotoğraf çek")),
+                     ("Görsel", self.open_draw), ("Kameralar", self.open_cameras), ("Deney", lambda: self.core.submit("eğik atış deneyi")), ("Ders", own["ders"]), ("Nöbet", own["nobet"]),
+                     ("Sağlık", lambda: self.core.submit("sağlık raporu")), ("Kartlar", lambda: self.card_menu.popup(QCursor.pos())), ("Modlar", lambda: self.mode_menu.popup(QCursor.pos())), ("Hakkında", self.open_about)]
+        self.core_view.items = [words for words, _ in self.ring]
+        self.core_view.picked.connect(lambda n: self.ring[n][1]())
         self.hud.resized.connect(self._layout)
         self.core_view.clicked.connect(self._orb)
         self.core_view.turned.connect(self._dress)
@@ -721,7 +728,9 @@ class MainWindow(QMainWindow):
             wide = int(tall * Buddy.W / Buddy.H)
             self.buddy.setGeometry(sx + sw - wide + 8, top - 2, wide, tall)
             self.buddy.raise_()
-        wings = plain and self.hud.plain and not self.hud.camera and self.core.settings["siber"]
+        self.hud.cyber = self.core.settings["siber"]
+        dense = self.hud.dense
+        wings = plain and self.hud.plain and not self.hud.camera and self.hud.cyber and not dense and sw >= 680
         low = 0
         if wings:                             # çekirdek biraz küçülür, iki yanına akan kod ve nabız sığar
             side = min(side, int(sw * .61))
@@ -738,8 +747,13 @@ class MainWindow(QMainWindow):
             self.stream.setGeometry(sx + 18, top + 20 + (globe and globe + 10), gap_, tall - (globe and globe + 10))
             self.pulse.setGeometry(sx + sw - 18 - gap_, top + 20, gap_, tall)
             self.strip.setGeometry(sx + 18, top + room - 14 - low, sw - 36, low)
+        if dense:                             # göstergeler yan sütunlarda, orta bütünüyle reaktörün
+            for name, (n, *box) in deck.LIVE.items():
+                part = getattr(self, name)
+                part.setGeometry(self.hud.spot(n, *box, deck.SLIM_WIDE, deck.TALL).boundingRect().toRect())
+                part.setVisible(self.desks[n].isHidden())
         self.core_view.setGeometry(core.center().x() - side // 2, (top + 14 + (room - low - 24 - side) // 2) if low else core.center().y() - side // 2, side, side)
-        spots, wide = (deck.PLAIN, deck.SLIM_WIDE) if self.hud.plain else (deck.SLIM, deck.SLIM_WIDE) if self.hud.slim else (deck.FULL, deck.WIDE)
+        spots, wide = (deck.DENSE if dense else deck.PLAIN, deck.SLIM_WIDE) if self.hud.plain else (deck.SLIM, deck.SLIM_WIDE) if self.hud.slim else (deck.FULL, deck.WIDE)
         for card in self.panels:
             if card is self.camera_card:
                 here = True
@@ -851,13 +865,11 @@ class MainWindow(QMainWindow):
             return self.open_meet()
         if not self.core.settings["izin_soruldu"]:
             self.open_permissions()
-            self.sheet.accepted.connect(self.core_view.evolve)
 
     def open_meet(self):
         self.sheet = dialog = guardian.MeetDialog(self, self.core)
 
         def met():
-            self.core_view.evolve()             # pencere önünü kapatmıştı, baştan izlensin
             self._refresh_names()
             self.first_run()
             self.core.greet()
@@ -911,8 +923,6 @@ class MainWindow(QMainWindow):
         self.intro = rings.Boot(self.centralWidget(), Skin.now, hud.ink, c.name, lambda: [
             ("Ses", c.settings["konusma_acik"]), ("Mikrofon", c.listening), ("Zekâ", c.brain.ready), ("Kamera tepkileri", c.settings["tepki"]), ("Telefon", c.settings["telefon_acik"])])
         self.intro.setGeometry(self.centralWidget().rect())
-        self.core_view.evolve(wait=True)
-        self.intro.done.connect(self.core_view.evolve)      # ilk reaktör gözün önünde yeni nesle gelişir
         self.intro.done.connect(self.input.setFocus)
         self.intro.done.connect(self.first_run)
         self.intro.show()
@@ -1085,7 +1095,7 @@ class MainWindow(QMainWindow):
             self.weather_card.update()
 
     def _private(self):
-        """Özel sohbet: 1136 gibi özel şifreyle doğrudan buraya girilir. Konuşulanlar geçmişe yazılmaz."""
+        """Özel sohbet: özel şifreyle doğrudan buraya girilir. Konuşulanlar geçmişe yazılmaz."""
         page = QWidget()
         box = QVBoxLayout(page)
         box.setContentsMargins(60, 40, 60, 36)
@@ -1211,7 +1221,15 @@ class MainWindow(QMainWindow):
         self.welcome.setText(f"Hoş geldin {store.call(self.core.settings)}")
         self.vault_title.setText(user)
 
+    def _facts(self):
+        """Kadranın köşe göstergeleri: reaktörün kuşağı, konuşma sayısı, Jarvis'in belleği ve çalışan iş sayısı."""
+        view, used, jobs = self.core_view, self.process.memory_info().rss, threading.active_count()
+        done, need = view.charge() or (1, 1)
+        return [("Kuşak", f"{int(view.gen()) + 1}/{reaktor.LAST + 1}", (int(view.gen()) + 1) / (reaktor.LAST + 1)), ("Konuşma", str(view.talks), done / need),
+                ("Bellek", f"{used / 1e6:.0f}" if used < 1e9 else f"{used / 1e9:.1f}G", used / max(1, psutil.virtual_memory().total) * 4), ("İşler", str(jobs), jobs / 40)]
+
     def _clock(self):
+        self.core_view.facts = self._facts()
         self.system_card.refresh()
         self.net_card.refresh()
         self.log_card.watch(self.system_card.values)
@@ -1230,7 +1248,7 @@ class MainWindow(QMainWindow):
         self.core.submit(text)
 
     def _code_typed(self, text):
-        # 1136 yazıldığı anda, Enter'a basmadan açılır.
+        # Özel şifre yazıldığı anda, Enter'a basmadan açılır.
         if text.isdigit() and not self.core.pins.wait_seconds("ozel") and self.core.pins.matches("ozel", text):
             self.input.clear()
             self.unlock()
@@ -1248,6 +1266,7 @@ class MainWindow(QMainWindow):
         else:
             title, color = self.core.settings["kullanici_adi"], Skin.now.dim
             if who == "sen":
+                self.core_view.fed()
                 self.asked.setText(text if len(text) < 80 else text[:77] + "…")
                 self.caption.clear()
         elsewhere = self.core.private_chat and self.private

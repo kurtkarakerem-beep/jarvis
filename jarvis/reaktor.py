@@ -14,10 +14,9 @@ from PyQt6.QtGui import QColor, QConicalGradient, QPainter, QPainterPath, QPen, 
 from .hud import blend, ink
 
 LAST = 4                # yeni nesil
-STEP = 300.0            # her kuşak 5 dakika kalır
-TURN = 24.0             # son saniyelerinde ağır ağır ötekine dönüşür
-LONG = STEP * LAST      # yeni nesle varış
-BIG, SMALL = .93, .54  # ilk reaktör ekranı doldurur, yeni nesil halkaların içine sığar
+NEED = 3                # kaç konuşmada bir kuşak gelişir
+TURN = 7.0              # bir kuşaktan ötekine dönüşme süresi, saniye
+BIG, SMALL = .63, .61  # kadranın içindeki boyu
 _made: dict = {}
 _paths: dict = {}
 
@@ -25,14 +24,6 @@ _paths: dict = {}
 def smooth(x: float) -> float:
     x = max(0.0, min(1.0, x))
     return x * x * (3 - 2 * x)
-
-
-def stage(age: float) -> float:
-    """Geçen süreden kuşak: 0 ilk, 4 yeni nesil."""
-    if age >= LONG:
-        return float(LAST)
-    n, rest = divmod(max(0.0, age), STEP)
-    return n + max(0.0, rest - STEP + TURN) / TURN
 
 
 def size(gen: float) -> float:
@@ -207,17 +198,20 @@ def fourth(p, s):
 
 
 def fifth(p, s):
-    """Yeni nesil: gövdenin kendisi üçgen; kenarlarda ışık dilimleri, çevrede üç koruyucu yay."""
-    ring(p, .0, .99, ink(blend(s.bg, s.main, .08), 215))
-    p.setBrush(Qt.BrushStyle.NoBrush)
+    """Yeni nesil: gövdenin kendisi üçgen; kenarlarda ışık dilimleri, çevrede üç koruyucu yay ve ışık yelpazesi."""
+    ring(p, .0, .99, ink(blend(s.bg, s.main, .08), 235))
     for middle in (30, 150, 270):                          # yaylar üçgenin kenarlarına bakar
-        for r, half, wide, color in ((.965, 40, .030, ink("#dfeaf4", 235)), (.915, 34, .010, ink(s.accent, 230)), (.80, 20, .012, ink(s.accent, 150))):
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for r, half, wide, color in ((.965, 43, .030, ink("#dfeaf4", 235)), (.925, 40, .010, ink(s.accent, 230))):
             p.setPen(QPen(color, wide, cap=Qt.PenCapStyle.FlatCap))
             p.drawArc(QRectF(-r, -r, 2 * r, 2 * r), int(-(middle + half) * 16), int(half * 32))
-        p.setPen(QPen(ink(s.text, 200), .010))
-        p.drawLines([QLineF(at(.86, middle + k * 4), at(.89, middle + k * 4)) for k in range(-7, 8)])
-        p.setPen(QPen(ink(s.main, 200), .030))
-        p.drawLine(QLineF(at(.52, middle), at(.80, middle)))
+        g = QRadialGradient(0, 0, .90)
+        for spot, color, alpha in ((.55, s.accent, 170), (.74, "#ffffff", 250), (1, s.accent, 190)):
+            g.setColorAt(spot, ink(color, alpha))
+        p.setPen(QPen(ink(s.text, 150), .006))
+        p.setBrush(g)
+        for k in range(-2, 3):                             # yelpaze: üçgenin arkasından çıkan ışık
+            p.drawPolygon(wedge(.56 / math.cos(math.radians(k * 13.5)), .885, middle + k * 13.5, 5.3, .92))
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(QColor(blend(s.bg, s.main, .14)))
     p.drawPath(tri(1.0))
@@ -280,9 +274,13 @@ def _one(p, n, r, t, e, level, s, ratio):
     g.setColorAt(.5, ink(s.main, 80 * power))
     g.setColorAt(1, ink(s.main, 0))
     p.setBrush(g)
-    p.drawEllipse(QPointF(0, 0), reach, reach)
-    g = QRadialGradient(0, 0, heart)
-    for spot, color, alpha in ((0, "#ffffff", 255 * power), (.40, s.text, 235 * power), (.78, s.accent, 200 * power), (1, s.main, 120 * power)):
+    if n < LAST:
+        p.drawEllipse(QPointF(0, 0), reach, reach)
+    g = QRadialGradient(0, 0, heart / r if n >= 3 else heart)      # üçgen mercek birim ölçekte çizilir
+    light = ((0, "#ffffff", 255 * power), (.40, s.text, 235 * power), (.78, s.accent, 200 * power), (1, s.main, 120 * power))
+    if n == LAST:                                        # yeni nesil derin mavi yanar, yalnız ortası ak
+        light = ((0, "#ffffff", 255), (.09, s.text, 240), (.24, s.accent, 215), (.52, s.main, 230), (1, blend(s.bg, s.main, .55), 240))
+    for spot, color, alpha in light:
         g.setColorAt(spot, ink(color, min(255, alpha)))
     p.setBrush(g)
     if n >= 3:                                           # üçgen mercek
@@ -292,7 +290,7 @@ def _one(p, n, r, t, e, level, s, ratio):
         p.setBrush(Qt.BrushStyle.NoBrush)
         for k in range(3):                               # içeri doğru akan enerji
             q = 1 - (t * .22 + k / 3) % 1
-            p.setPen(QPen(ink(s.main, 190 * math.sin(math.pi * q)), .012))
+            p.setPen(QPen(ink(s.text if n == LAST else s.main, 190 * math.sin(math.pi * q)), .012))
             p.drawPath(QTransform.fromScale(q * heart / r, q * heart / r).map(tri(1.0)))
         if n == LAST:                                    # kenarlarda koşan üç ışık
             way = tri(.86)

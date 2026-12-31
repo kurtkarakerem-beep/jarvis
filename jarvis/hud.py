@@ -725,6 +725,7 @@ class PlanPanel(Panel):
 class CoreView(QWidget):
     """Karakterin yüzü. Yalnızca kendi karesini yeniler; boşta yavaşlar ki bilgisayarı yormasın."""
     clicked = pyqtSignal()
+    picked = pyqtSignal(int)          # kadranın basılan dilimi
     turned = pyqtSignal(str)          # geçişin ortasında: renkler artık yeni karaktere dönebilir
     TURN = 2.2
 
@@ -737,7 +738,11 @@ class CoreView(QWidget):
         self.face, self.face_until = (0.0, 0.0), 0.0
         self.lean, self.born = [0.0, 0.0], None     # bakış açısı (derece); açılış gösterisinin başı
         self.settled = False
-        self.grown = None                           # reaktörün gelişmeye başladığı an; inf: açılış gösterisi bitsin diye bekler
+        self.talks, self.grown = 0, 0.0             # reaktör konuştukça gelişir: konuşma sayısı ve o anki kuşak
+        self.items, self.hot, self.facts = [], None, []      # kadranın yazıları, üstünde durulan dilim, köşe göstergeleri
+        from . import kadran                        # hud'dan sonra yüklenir
+        self.dial, self.sparks = kadran.Dial(), kadran.Sparks()
+        self.setMouseTracking(True)
         self.orb, self.rings, self.plain = Orb(), Rings(), False      # plain: sade ekran, halkalı çekirdek
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -765,24 +770,49 @@ class CoreView(QWidget):
     def look_at(self, lat, lon):
         self.aim, self.aim_until = (lat, lon), time.monotonic() + 14
 
-    def evolve(self, wait=False):
-        """Reaktör ilk hâline döner ve yeni nesle doğru gelişir. wait: ilk hâlinde bekler."""
-        self.grown = math.inf if wait else time.monotonic()
+    def fed(self):
+        """Biri Jarvis'le konuştu: kıvılcımlar saçılır, yeterince konuşulunca reaktör bir kuşak gelişir."""
+        self.talks += 1
+        self.sparks.burst(130, 1.0, 1.0)
         self._pace()
 
-    def gen(self) -> float:
+    def goal(self) -> int:
         from . import reaktor
-        return 0.0 if self.grown is None else reaktor.stage(time.monotonic() - self.grown)
+        return min(reaktor.LAST, self.talks // reaktor.NEED)
 
-    def wait(self) -> float | None:
-        """Sıradaki kuşağa kalan saniye; yeni nesle varınca None."""
+    def gen(self) -> float:
+        return self.grown
+
+    def charge(self) -> tuple[int, int] | None:
+        """Bu kuşakta kaç konuşma oldu, kaç gerekiyor; yeni nesle varınca None."""
         from . import reaktor
-        age = 0.0 if self.grown is None else max(0.0, time.monotonic() - self.grown)
-        return None if age >= reaktor.LONG else reaktor.STEP - age % reaktor.STEP
+        return None if self.goal() >= reaktor.LAST else (self.talks % reaktor.NEED, reaktor.NEED)
+
+    def reach(self) -> float:
+        """Çekirdeğin yarıçapı; kadran sığıyorsa kenara kadar açılır."""
+        from . import kadran
+        side = min(self.width(), self.height())
+        if not self.plain:
+            return side * .46
+        return side * .47 if side * .47 >= kadran.SMALLEST else side * .418
+
+    def dialed(self) -> bool:
+        from . import kadran
+        return self.plain and self.who == "jarvis" and self.old is None and self.reach() >= kadran.SMALLEST
+
+    def _slice(self, e):
+        c = QPointF(self.width() / 2, self.height() / 2)
+        return self.dial.hit(e.position().x() - c.x(), e.position().y() - c.y(), self.reach(), len(self.items)) if self.dialed() else None
+
+    def mouseMoveEvent(self, e):
+        self.hot = self._slice(e)
+
+    def leaveEvent(self, _):
+        self.hot = None
 
     def _pace(self):
         busy = self.old is not None or self.born is None or time.monotonic() - self.born < 2.6 or self.state != "hazir" or self.energy > .16
-        growing = self.who == "jarvis" and self.gen() % 1 > 0       # dönüşürken akıcı, beklerken sakin
+        growing = self.who == "jarvis" and (self.grown < self.goal() or self.sparks.alive)       # dönüşürken akıcı, beklerken sakin
         want = 33 if growing or busy and self.state != "dinliyor" or self.voice > .01 else 80
         if self.timer.interval() != want:
             self.timer.setInterval(want)
@@ -799,8 +829,15 @@ class CoreView(QWidget):
         self.clock += dt * (.5 + 1.8 * self.energy)
         if self.born is None:
             self.born = now
-            if self.grown is None:
-                self.grown = now
+        if self.grown < self.goal():
+            from . import reaktor
+            if self.grown % 1 < .9 and random.random() < dt * 14:       # dönüşürken de kıvılcım saçar
+                self.sparks.burst(12, .8, .35)
+            self.grown = min(float(self.goal()), self.grown + dt / reaktor.TURN)
+        loud = max(self.level if self.state == "konusuyor" else 0.0, min(1.0, self.voice * 9))
+        if loud > .15 and self.who == "jarvis":             # ses yükseldikçe daha çok
+            self.sparks.burst(1 + int(5 * loud), .45 + .5 * loud)
+        self.sparks.step(dt)
         here = QCursor.pos() - self.mapToGlobal(self.rect().center())       # fareye doğru hafifçe döner: derinlik böyle anlaşılır
         want = (max(-1.0, min(1.0, here.x() / 900)) * 15 + 6 * math.sin(self.clock * .5), max(-1.0, min(1.0, here.y() / 600)) * -12 + 5 * math.cos(self.clock * .37))
         if now < self.face_until:                                             # yüz görünüyorsa fareye değil ona bakar
@@ -817,14 +854,16 @@ class CoreView(QWidget):
         self.update()
 
     def mousePressEvent(self, e):
-        c = QPointF(self.rect().center())
-        if math.hypot(e.position().x() - c.x(), e.position().y() - c.y()) < min(self.width(), self.height()) * .46:
+        c, here = QPointF(self.rect().center()), self._slice(e)
+        if here is not None:
+            self.picked.emit(here)
+        elif math.hypot(e.position().x() - c.x(), e.position().y() - c.y()) < self.reach() * (.76 if self.dialed() else 1):
             self.clicked.emit()
 
     def paintEvent(self, _):
         p = QPainter(self)
         self.parent().lay_back(p, self.geometry())
-        r = min(self.width(), self.height()) * (.418 if self.plain else .46)      # sade ekranda yuvaya ve kıskaçların ışığına pay
+        r = self.reach()
         if r < 24:
             return
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -903,6 +942,14 @@ class CoreView(QWidget):
         if gen >= reaktor.LAST and not self.settled:
             reaktor.clear()
         self.settled = gen >= reaktor.LAST
+        from . import kadran
+        if self.plain and r >= kadran.SMALLEST:
+            p.save()
+            p.translate(cx, cy)
+            self.dial.draw(p, r, t * 2, e, s, loud, born, gen, self.items, self.hot, self.facts, self.charge(), [a / 18 for a in self.lean])
+            self.sparks.draw(p, r, s)
+            p.restore()
+            return
         if self.plain:
             from .gosterge import nest
             p.save()
@@ -912,7 +959,6 @@ class CoreView(QWidget):
             p.restore()
             self.rings.draw(p, cx, cy, r, t * 2, e, s, loud, born, ink, [a / 18 for a in self.lean], gen)
             return
-        born *= reaktor.smooth((gen - .8) / 2.4)          # küre, reaktör küçüldükçe çevresinde doğar
         ratio = p.device().devicePixelRatioF()
         side = max(48, int(r * 2.16 * ratio))
         sheet = self.orb.image(side, t, e, s, (math.radians(self.lean[0]), -math.radians(self.lean[1])), born)
@@ -934,7 +980,8 @@ class CoreView(QWidget):
         p.restore()
         p.save()
         p.translate(cx, cy)
-        reaktor.draw(p, r * reaktor.size(gen) * (1 - .25 * reaktor.smooth(gen / 4)), gen, t * 2, e, s, loud)
+        reaktor.draw(p, r * reaktor.size(gen) * .68, gen, t * 2, e, s, loud)
+        self.sparks.draw(p, r * .72, s)
         p.restore()
 
     def _friday(self, p, cx, cy, r, s):
@@ -1005,6 +1052,7 @@ class Hud(QWidget):
         super().__init__()
         self._back, self._shape = None, None
         self.plain = False                       # sade ekran: eğik cam yok, kartlar düz
+        self.cyber = True                        # yan sütunlarda canlı göstergeler
         self.camera = self.slim = False          # slim: hologram, tarama ya da kamera açıkken yan ekranlar daralır
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
 
@@ -1025,7 +1073,12 @@ class Hud(QWidget):
     @property
     def side(self) -> int:
         """Yan ekranın eni."""
-        return int(self.width() * .215) if self.plain else int(self.width() * (.215 if self.slim else .324))
+        return int(self.width() * .235) if self.plain else int(self.width() * (.215 if self.slim else .324))
+
+    @property
+    def dense(self) -> bool:
+        """Yan sütunlara kartlarla birlikte canlı göstergeler de sığıyor mu."""
+        return self.plain and self.cyber and self.side >= 290 and self.height() >= 700
 
     @property
     def stage(self) -> QRect:
@@ -1057,7 +1110,7 @@ class Hud(QWidget):
 
     def backdrop(self) -> QPixmap:
         k = self.devicePixelRatioF()
-        shape = (self.size(), self.slim, k, self.plain)
+        shape = (self.size(), self.slim, k, self.plain, self.dense)
         if self._back is None or self._shape != shape:
             self._shape = shape
             self._back = QPixmap(self.size() * k)
@@ -1118,8 +1171,8 @@ class Hud(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         if not self.slim:
             from . import cyber, deck
-            cards = [self.spot(n, *box, deck.SLIM_WIDE, deck.TALL).boundingRect() for n, *box in deck.PLAIN.values()]
-            cyber.scene(p, s, self.stage, self.line, cards, w)
+            cards = [self.spot(n, *box, deck.SLIM_WIDE, deck.TALL).boundingRect() for n, *box in (deck.DENSE if self.dense else deck.PLAIN).values()]
+            cyber.scene(p, s, self.stage, self.line, cards, w, self.dense)
             p.end()
             return
         far = min(w * .5 - self.side - EDGE, h * .42) * 1.12           # çekirdeği saran iki büyük yay

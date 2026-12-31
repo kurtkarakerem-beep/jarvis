@@ -200,11 +200,30 @@ class Pulse(Live):
         text(p, plate.adjusted(8, 0, -10, 0), f"{left // 3600:02}:{left // 60 % 60:02}:{left % 60:02}", "#ffd5dd", font(big, 500, DISPLAY), right | Qt.AlignmentFlag.AlignVCenter)
 
 
-def scene(p, s, stage, foot, cards, wide):
-    """Sahnenin durağan çizimi: renkli sis, ızgara, açılı çerçeveler ve kart köşeleri. foot: yazı kutusunun üstü."""
+def wires(p, s, stage, foot):
+    """Reaktörden iki yandaki panellere uzanan kırık ışık hatları."""
+    y0, y1, cx = stage.top() + 44, foot - 114, stage.center().x()
+    cy, r, half = (y0 + y1) / 2, min(stage.width(), y1 - y0) * .47, stage.width() / 2
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    for a, lift, wide, alpha in ((-58, -34, 1.2, 130), (-36, -26, 2.2, 210), (-14, -14, 1.2, 130), (14, 14, 1.2, 130), (36, 26, 2.2, 210), (58, 34, 1.2, 130)):
+        for way in (-1, 1):
+            x, y = cx + way * r * 1.02 * math.cos(math.radians(a)), cy + r * 1.02 * math.sin(math.radians(a))
+            end, turn = cx + way * (half + 8), min(abs(lift), max(0.0, (half + 8 - abs(x - cx)) * .5))
+            bend = QPointF(x + way * turn, y + math.copysign(turn, lift))
+            p.setPen(QPen(ink(s.main, alpha * .35), wide * 4))
+            p.drawPolyline(QPolygonF([QPointF(x, y), bend, QPointF(end, bend.y())]))
+            p.setPen(QPen(ink(s.accent, alpha), wide))
+            p.drawPolyline(QPolygonF([QPointF(x, y), bend, QPointF(end, bend.y())]))
+            p.fillRect(QRectF(end - 3, bend.y() - 3, 6, 6), ink(s.accent, 235))
+
+
+def scene(p, s, stage, foot, cards, wide, dense=False):
+    """Sahnenin durağan çizimi: sis, ızgara, reaktörden panellere giden hatlar ve kart köşeleri. foot: yazı kutusunun üstü."""
     x0, x1, y0, y1 = stage.left() + 4, stage.right() - 4, stage.top() + 46, foot - 14
+    if dense:
+        wires(p, s, stage, foot)
     mid = (x0 + x1) / 2
-    for x, y, size, color, power in ((mid + (x1 - x0) * .16, y0 + (y1 - y0) * .16, .46, s.main, 54), (mid + (x1 - x0) * .24, y0 + (y1 - y0) * .60, .34, RED, 30), (mid - (x1 - x0) * .30, y1, .34, s.accent, 24)):
+    for x, y, size, color, power in ((mid + (x1 - x0) * .16, y0 + (y1 - y0) * .16, .46, s.main, 54), (mid + (x1 - x0) * .24, y0 + (y1 - y0) * .60, .34, s.main if dense else RED, 30), (mid - (x1 - x0) * .30, y1, .34, s.accent, 24)):
         haze = QRadialGradient(x, y, wide * size)
         haze.setColorAt(0, ink(color, power))
         haze.setColorAt(.5, ink(color, power * .3))
@@ -216,7 +235,7 @@ def scene(p, s, stage, foot, cards, wide):
     p.drawLines([QLineF(x, y0, x, y1) for x in np.arange(x0 + 14, x1, 88)] + [QLineF(x0, y, x1, y) for y in np.arange(y0 + 12, y1, 88)])
     p.setBrush(Qt.BrushStyle.NoBrush)
     reach, cut = (x1 - x0) * .30, 16
-    for way in (-1, 1):                                   # dört köşede kırık çizgiler, ortaya doğru incelir
+    for way in () if dense else (-1, 1):                  # dört köşede kırık çizgiler, ortaya doğru incelir
         side = x0 if way < 0 else x1
         at = lambda d: side - way * d
         for y, turn in ((y0, 1), (y1, -1)):
