@@ -14,8 +14,9 @@ from PyQt6.QtGui import QColor, QConicalGradient, QPainter, QPainterPath, QPen, 
 from .hud import blend, ink
 
 LAST = 4                # yeni nesil
-LONG = 16.0             # gelişme süresi, saniye
-HOLD = .58              # her kuşağın olduğu gibi durduğu pay; kalanında ötekine dönüşür
+STEP = 300.0            # her kuşak 5 dakika kalır
+TURN = 24.0             # son saniyelerinde ağır ağır ötekine dönüşür
+LONG = STEP * LAST      # yeni nesle varış
 BIG, SMALL = .93, .54  # ilk reaktör ekranı doldurur, yeni nesil halkaların içine sığar
 _made: dict = {}
 _paths: dict = {}
@@ -28,7 +29,10 @@ def smooth(x: float) -> float:
 
 def stage(age: float) -> float:
     """Geçen süreden kuşak: 0 ilk, 4 yeni nesil."""
-    return max(0.0, min(1.0, age / LONG)) * LAST
+    if age >= LONG:
+        return float(LAST)
+    n, rest = divmod(max(0.0, age), STEP)
+    return n + max(0.0, rest - STEP + TURN) / TURN
 
 
 def size(gen: float) -> float:
@@ -316,7 +320,7 @@ def draw(p, r, gen, t, e, s, level=0.0, born=1.0):
         p.setOpacity(p.opacity() * born)
         p.scale(.75 + .25 * born, .75 + .25 * born)
     n = min(LAST, int(gen))
-    turn = 0.0 if n == LAST else smooth((gen - n - HOLD) / (1 - HOLD))
+    turn = 0.0 if n == LAST else smooth(gen - n)
     if not turn:
         _one(p, n, r, t, e, level, s, ratio)
         p.restore()

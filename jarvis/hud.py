@@ -774,9 +774,15 @@ class CoreView(QWidget):
         from . import reaktor
         return 0.0 if self.grown is None else reaktor.stage(time.monotonic() - self.grown)
 
+    def wait(self) -> float | None:
+        """Sıradaki kuşağa kalan saniye; yeni nesle varınca None."""
+        from . import reaktor
+        age = 0.0 if self.grown is None else max(0.0, time.monotonic() - self.grown)
+        return None if age >= reaktor.LONG else reaktor.STEP - age % reaktor.STEP
+
     def _pace(self):
         busy = self.old is not None or self.born is None or time.monotonic() - self.born < 2.6 or self.state != "hazir" or self.energy > .16
-        growing = self.who == "jarvis" and self.grown not in (None, math.inf) and self.gen() < 4
+        growing = self.who == "jarvis" and self.gen() % 1 > 0       # dönüşürken akıcı, beklerken sakin
         want = 33 if growing or busy and self.state != "dinliyor" or self.voice > .01 else 80
         if self.timer.interval() != want:
             self.timer.setInterval(want)
@@ -818,7 +824,7 @@ class CoreView(QWidget):
     def paintEvent(self, _):
         p = QPainter(self)
         self.parent().lay_back(p, self.geometry())
-        r = min(self.width(), self.height()) * (.415 if self.plain else .46)      # sade ekranda kıskaçların ışığına pay
+        r = min(self.width(), self.height()) * (.418 if self.plain else .46)      # sade ekranda yuvaya ve kıskaçların ışığına pay
         if r < 24:
             return
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -898,6 +904,12 @@ class CoreView(QWidget):
             reaktor.clear()
         self.settled = gen >= reaktor.LAST
         if self.plain:
+            from .gosterge import nest
+            p.save()
+            p.translate(cx, cy)
+            p.setOpacity(p.opacity() * born)
+            nest(p, r, t * 2, e, s)
+            p.restore()
             self.rings.draw(p, cx, cy, r, t * 2, e, s, loud, born, ink, [a / 18 for a in self.lean], gen)
             return
         born *= reaktor.smooth((gen - .8) / 2.4)          # küre, reaktör küçüldükçe çevresinde doğar

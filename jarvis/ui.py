@@ -19,7 +19,7 @@ from .scan import ScanView
 from .pilot import HandPilot
 from .buddy import Buddy
 from .hud import CoreView, DockItem, GrabFrame, Hud, Panel, PlanPanel, Skin, Straight, SystemPanel, Tab, TimePanel, TopItem, WeatherPanel
-from . import about, cyber, deck, dil, guardian, logo, rings, worktop
+from . import about, cyber, deck, dil, gosterge, guardian, logo, rings, worktop
 from .live import VOICES as LIVE_VOICES
 
 STYLE = """
@@ -651,7 +651,9 @@ class MainWindow(QMainWindow):
         self.buddy.poked.connect(lambda: self.buddy.feel("salla"))
         self.badge = logo.Badge(self.hud)
         self.stream, self.pulse = cyber.Stream(self.hud, self.core_view), cyber.Pulse(self.hud, self.core_view)
-        self.stream.lower(), self.pulse.lower()
+        self.web, self.strip = gosterge.Web(self.hud, self.core_view), gosterge.Strip(self.hud, self.core_view)
+        for part in (self.stream, self.pulse, self.web, self.strip):
+            part.lower()
         self.dock = [DockItem(self.hud, icon, words, (lambda _=False, c=say: self.core.submit(c)) if say else (lambda _=False, f=own[icon]: f())) for icon, words, say in dock]
         self.hud.plain = self.core_view.plain = bool(self.core.settings["sade"])
         self.core_view.vitals = lambda: self.system_card.values
@@ -720,15 +722,23 @@ class MainWindow(QMainWindow):
             self.buddy.setGeometry(sx + sw - wide + 8, top - 2, wide, tall)
             self.buddy.raise_()
         wings = plain and self.hud.plain and not self.hud.camera and self.core.settings["siber"]
+        low = 0
         if wings:                             # çekirdek biraz küçülür, iki yanına akan kod ve nabız sığar
             side = min(side, int(sw * .61))
         gap_ = (sw - side) // 2 - 22
         wings = wings and gap_ >= 110 and room >= 300
-        self.stream.setVisible(wings), self.pulse.setVisible(wings)
+        if wings and room >= 500 and sw >= 560:           # altta gösterge şeridi
+            low = min(136, int(room * .21))
+            side = min(side, room - low - 44)
+        globe = min(int(gap_ * 1.12), int((room - low) * .46)) if low else 0
+        self.stream.setVisible(wings), self.pulse.setVisible(wings), self.web.setVisible(bool(low)), self.strip.setVisible(bool(low))
         if wings:
-            self.stream.setGeometry(sx + 18, top + 20, gap_, room - 34)
-            self.pulse.setGeometry(sx + sw - 18 - gap_, top + 20, gap_, room - 34)
-        self.core_view.setGeometry(core.center().x() - side // 2, core.center().y() - side // 2, side, side)
+            tall = room - 34 - (low and low + 10)
+            self.web.setGeometry(sx + 18, top + 20, gap_, globe)
+            self.stream.setGeometry(sx + 18, top + 20 + (globe and globe + 10), gap_, tall - (globe and globe + 10))
+            self.pulse.setGeometry(sx + sw - 18 - gap_, top + 20, gap_, tall)
+            self.strip.setGeometry(sx + 18, top + room - 14 - low, sw - 36, low)
+        self.core_view.setGeometry(core.center().x() - side // 2, (top + 14 + (room - low - 24 - side) // 2) if low else core.center().y() - side // 2, side, side)
         spots, wide = (deck.PLAIN, deck.SLIM_WIDE) if self.hud.plain else (deck.SLIM, deck.SLIM_WIDE) if self.hud.slim else (deck.FULL, deck.WIDE)
         for card in self.panels:
             if card is self.camera_card:
