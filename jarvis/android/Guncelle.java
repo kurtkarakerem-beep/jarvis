@@ -38,8 +38,12 @@ public class Guncelle extends JobService {
 
     static void kur(Context c) {
         JobScheduler s = c.getSystemService(JobScheduler.class);
-        if (s.getPendingJob(IS) != null) return;
-        s.schedule(new JobInfo.Builder(IS, new ComponentName(c, Guncelle.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(6 * 3600_000L).setPersisted(true).build());
+        try {                                  // Android 14 ağ isteyen işte ACCESS_NETWORK_STATE arar; iş kurulamazsa da uygulama açılmalı
+            if (s.getPendingJob(IS) != null) return;
+            s.schedule(new JobInfo.Builder(IS, new ComponentName(c, Guncelle.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(6 * 3600_000L).setPersisted(true).build());
+        } catch (RuntimeException e) {
+            android.util.Log.w("Jarvis", "Güncelleme bakışı kurulamadı: " + e.getClass().getSimpleName());
+        }
     }
 
     @Override
