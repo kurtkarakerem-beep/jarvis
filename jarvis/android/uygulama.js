@@ -3,9 +3,7 @@
 const $ = s => document.querySelector(s);
 const sade = s => s.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, h => 'cgiosuaiu'['çğıöşüâîû'.indexOf(h)]);
 const defter = { al(k, yok) { try { const v = localStorage.getItem(k); return v === null ? yok : JSON.parse(v); } catch { return yok; } }, koy(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-// tarayıcıda denemek için boş köprü; telefonda gerçek olanı uygulama verir
-const T = window.Telefon || { anahtar: () => sessionStorage.anahtar || '', anahtarYaz: k => { sessionStorage.anahtar = k; return true; }, gelenAl: () => false, uygulamalar: () => '[]', uygulamaAc: () => false, adresAc: () => false, ara: () => false, mesaj: () => false, alarm: () => false,
-  sayac: () => false, fener: () => false, ses: () => false, muzik: () => {}, durum: () => '{"pil":0,"bellek":0,"disk":0,"model":"tarayıcı"}', titre: () => {}, izle: () => {}, hoparlor: () => {}, pcVar: () => false, pcKaydet: () => false, pcSil: () => {}, pcIste: () => {}, guncelBak: () => {}, guncelle: () => {}, bildirimIzni: () => {} };
+const T = window.Telefon, WEB = !!T.tarayici;      // tarayıcıda köprüyü tarayici.js verir
 let ayar = Object.assign({ isim: '', hitap: '', sehir: '', kisi: 'jarvis', konusma: 0, on: true, ses: 3 }, defter.al('ayar', {}));
 let hatira = defter.al('hatira', []), gecmis = defter.al('gecmis', []);
 const kaydet = () => defter.koy('ayar', ayar), kisi = () => KISILER[ayar.kisi], kusak = () => Math.min(4, Math.floor(ayar.konusma / 3));
@@ -17,7 +15,7 @@ function giy() {
 }
 function gostergeler() {
   let d = {}; try { d = JSON.parse(T.durum()); } catch {}
-  const s = new Date(), iki = n => String(n).padStart(2, '0'); Kadran.cevre([['Pil', String(d.pil || 0), (d.pil || 0) / 100], ['Saat', `${iki(s.getHours())}:${iki(s.getMinutes())}`, (s.getHours() * 60 + s.getMinutes()) / 1440], ['Kuşak', `${kusak() + 1}/5`, (kusak() + 1) / 5], ['Bellek', String(d.bellek || 0), (d.bellek || 0) / 100]]);
+  const s = new Date(), iki = n => String(n).padStart(2, '0'); Kadran.cevre([['Pil', String(d.pil || 0), (d.pil || 0) / 100], ['Saat', `${iki(s.getHours())}:${iki(s.getMinutes())}`, (s.getHours() * 60 + s.getMinutes()) / 1440], ['Kuşak', `${kusak() + 1}/5`, (kusak() + 1) / 5], ['Bellek', String(d.bellek || 0), (d.bellek || 0) / 100]].filter(([ad]) => !WEB || (ad !== 'Bellek' && (ad !== 'Pil' || d.pil))));
 }
 function satir(kim, metin, sakla = true) {
   const p = document.createElement('p'); p.className = kim === 'sen' || kim === 'bilgi' ? kim : 'o';
@@ -30,11 +28,11 @@ const altyazi = m => { $('#altyazi').textContent = m.length > 150 ? '…' + m.sl
 
 // -- konuşma
 const HALLER = { hazir: 'Hazırım', baglaniyor: 'Bağlanıyorum…', dinliyor: 'Dinliyorum', dusunuyor: 'Bakıyorum…', konusuyor: 'Konuşuyorum' };
-const HATALAR = { anahtar: 'Gemini anahtarın yok ya da kabul edilmedi. Ayarlar’dan gir.', baglanti: 'Google’a ulaşamadım. İnternetine bak, sonra ortaya dokun.', sinir: 'Ücretsiz kullanım sınırı doldu. Biraz sonra yeniden dene.', mikrofon: 'Mikrofona izin vermeden seni duyamam. Telefon ayarlarında Jarvis’e mikrofon izni ver.', kod: '' };
+const HATALAR = { anahtar: 'Gemini anahtarın yok ya da kabul edilmedi. Ayarlar’dan gir.', baglanti: 'Google’a ulaşamadım. İnternetine bak, sonra ortaya dokun.', sinir: 'Ücretsiz kullanım sınırı doldu. Biraz sonra yeniden dene.', mikrofon: 'Mikrofona izin vermeden seni duyamam. ' + (WEB ? 'Tarayıcının bu site için ayarlarından mikrofona izin ver, sonra sayfayı yenile.' : 'Telefon ayarlarında Jarvis’e mikrofon izni ver.'), kod: '' };
 let sonIstek = '';
 const canli = window.canli = new Canli({
   anahtar: () => T.anahtar(),
-  ayar: () => ({ ses: kisi().live, sistem: sistem(), araclar: ARACLAR.map(([ad, ne, alan, gerek]) => ({ name: ad, description: ne, ...(Object.keys(alan).length ? { parameters: { type: 'OBJECT', properties: Object.fromEntries(Object.entries(alan).map(([k, [t, d]]) => [k, { type: t, description: d }])), required: gerek || [] } } : {}) })) }),
+  ayar: () => ({ ses: kisi().live, sistem: sistem(), araclar: ARACLAR.filter(([ad]) => !WEB || !YALNIZ.includes(ad)).map(([ad, ne, alan, gerek]) => ({ name: ad, description: ne, ...(Object.keys(alan).length ? { parameters: { type: 'OBJECT', properties: Object.fromEntries(Object.entries(alan).map(([k, [t, d]]) => [k, { type: t, description: d }])), required: gerek || [] } } : {}) })) }),
   arac, sen(m) { sonIstek = m; satir('sen', m); altyazi(''); gelis(); },
   jarvis(m, bitti) { altyazi(m); if (bitti) satir(ayar.kisi, m); },
   hal(h) { $('#durum').textContent = HALLER[h]; Kadran.guc({ hazir: .15, baglaniyor: .5, dinliyor: .45, dusunuyor: .8, konusuyor: 1 }[h]); Kadran.yak('mikrofon', !!canli?.mikrofon); },
@@ -44,7 +42,7 @@ const canli = window.canli = new Canli({
 function gelis() { const once = kusak(); ayar.konusma++; kaydet(); if (kusak() !== once) { giy(); gostergeler(); } }
 function sistem() {
   const k = kisi(), s = ayar.hitap || ayar.isim || 'dostum', d = new Date();
-  return `Sen ${k.name} adında, ${ayar.isim || 'kullanıcı'} için çalışan Türkçe konuşan bir telefon asistanısın. Kullanıcının Android telefonunda çalışan bir uygulamasın; telefonu araçlarınla kullanırsın. Cevapların sesli okunur: kısa, doğal, sıcak konuş; madde işareti, emoji, uzun adres kullanma.
+  return `Sen ${k.name} adında, ${ayar.isim || 'kullanıcı'} için çalışan Türkçe konuşan bir telefon asistanısın. ${WEB ? 'Kullanıcının tarayıcısında açık bir sayfasın: telefonun alarmına, fenerine, uygulamalarına ve ekranına erişemezsin; ' + (T.iphone ? 'bu bir iPhone, burada yapamadığını açıkça söyle. Bir uygulama açman istenirse onun web sitesini site_ac ile aç.' : 'bunlar istenirse Android uygulamasını kurmasını öner.') : 'Kullanıcının Android telefonunda çalışan bir uygulamasın; telefonu araçlarınla kullanırsın.'} Cevapların sesli okunur: kısa, doğal, sıcak konuş; madde işareti, emoji, uzun adres kullanma.
 Tarzın: ${k.style.replaceAll('{hitap}', s)}
 Bir iş istenince tek söz söylemeden ÖNCE ilgili aracı ÇAĞIR, konuşmaya ancak sonucu gelince başla ve sonucu bir kez, tek cümleyle söyle. Aracı çağırmadan "yaptım", "kurdum", "not ettim" demek yalandır, hiç yapma. Kullanıcı kendisiyle ilgili kalıcı bir şey söyler ya da "unutma" derse hatirla aracını çağır. Aracı olmayan bir işi yapamadığını açıkça söyle ve en yakın yolu öner. Güncel bilgi, haber, fiyat ve maç için Google aramasını kullan.
 Araçlara ve mesajlara yalnız asıl sözü ver: "yaz", "şunu yaz", "diye yaz", "ara" gibi komut sözleri metne girmez.
@@ -85,10 +83,12 @@ const ARACLAR = [
   ['kamera', 'Kamerayı açar ya da kapatır; açıkken gördüklerin sana gelir.', { acik: [B, ''], arka: [B, 'true arka kamera'] }, ['acik']],
   ['ekrani_izle', 'Telefonun ekranını sürekli izler; birlikte video izlemek için de budur. Telefon kullanıcıya izin sorar.', { acik: [B, ''] }, ['acik']],
   ['bilgisayara_yaptir', 'Kullanıcının evdeki BİLGİSAYARINDA iş yaptırır; oradaki Jarvis yapar. Yalnız “bilgisayarımda, bilgisayarda, PC’de” denince.', { istek: [M, 'Bilgisayarda yapılacak iş, kısa emir cümlesi; “bilgisayarda” sözü olmadan'] }, ['istek']],
+  ['jarvisi_paylas', 'Kullanıcı Jarvis’i bir arkadaşına göndermek ya da önermek isteyince kurulum bağlantısını hazırlar; kişiyi kullanıcı seçer.', {}],
   ['kendini_guncelle', 'Kullanıcı kendini güncelle ya da yeni sürüm var mı deyince yeni sürüme bakar.', {}],
   ['karakter_degistir', 'Jarvis, Friday ve Ultron arasında geçer.', { kim: [M, 'jarvis, friday ya da ultron'] }, ['kim']]
 ];
-const oldu = (x, evet, hayir) => x ? evet : 'Olmadı: ' + (hayir || 'telefon buna izin vermedi.');
+const YALNIZ = ['uygulama_ac', 'alarm_kur', 'sayac_kur', 'fener', 'ses_duzeyi', 'muzik', 'ekrani_izle', 'bilgisayara_yaptir', 'kendini_guncelle'];      // yalnız kurulu uygulamada
+const oldu = (x, evet, hayir) => x === 'dokun' ? 'Tarayıcı kendiliğinden açtırmıyor. Sohbete düğmesini koydum, kullanıcı ona dokunacak.' : x ? evet : 'Olmadı: ' + (hayir || 'telefon buna izin vermedi.');
 function enYakin(ad, liste) {
   const a = sade(ad).replace(/['’].*$/, '').trim(), puan = u => { const b = sade(u.ad); return b === a ? 4 : b.startsWith(a) ? 3 : b.includes(a) ? 2 : a.includes(b) && b.length > 2 ? 1 : 0; };
   const s = liste.map(u => [puan(u), u]).filter(([p]) => p).sort((x, y) => y[0] - x[0] || x[1].ad.length - y[1].ad.length); return s.length ? s[0][1] : null;
@@ -119,6 +119,7 @@ async function arac(ad, g) {
     case 'kamera': if (g.arka !== undefined) ayar.on = !g.arka; return g.acik ? (kameraKapat(), await kameraAc()) ? 'Kamera açık, görüntü geliyor.' : 'Olmadı: kamera izni yok.' : (kameraKapat(), 'Kamera kapandı.');
     case 'ekrani_izle': if (!!g.acik === izleniyor) return izleniyor ? 'Zaten izliyorsun.' : 'Zaten izlemiyordun.'; T.izle(!!g.acik); return g.acik ? 'Telefon izin soruyor; kullanıcı kabul edince görüntü gelmeye başlar.' : 'İzleme durdu.';
     case 'bilgisayara_yaptir': return PC.yaptir(String(g.istek || '').slice(0, 500));
+    case 'jarvisi_paylas': return oldu(T.mesaj(DAVET), 'Davet hazır; uygulamayı ve kişiyi kullanıcı seçip gönderecek.');
     case 'kendini_guncelle': T.guncelBak(); return 'Bakılıyor. Yeni sürüm varsa ekranın üstünde Güncelle düğmesi çıkacak; kullanıcı ona basacak.';
     case 'karakter_degistir': { const k = sade(g.kim || ''); if (!KISILER[k]) return 'Böyle biri yok.'; setTimeout(() => gec(k), 1500); return 'Geçiliyor.'; }
   }
@@ -159,11 +160,16 @@ $('#foto').onchange = async e => {
 // -- ayarlar
 const perde = $('#kur');
 function ayarAc() {
-  const ilk = !ayar.isim; $('#kurbas').textContent = ilk ? 'Tanışalım' : 'Ayarlar'; $('#isim').value = ayar.isim; $('#hitap').value = ayar.hitap; $('#sehir').value = ayar.sehir; $('#anahtar').value = ''; $('#anahtar').placeholder = T.anahtar() ? 'Kayıtlı. Değiştirmek için yenisini yapıştır' : 'Anahtarı buraya yapıştır';
-  $('#kuruyari').textContent = ''; $('#yukseklik').value = ayar.ses; $('#vazgec').hidden = ilk; $('#ayarek').hidden = ilk; $('#kamerayon').textContent = ayar.on ? 'Ön kamera' : 'Arka kamera'; $('#hakkinda').textContent = HAKKINDA; $('#surum').textContent = 'Sürüm ' + SURUM;
+  const ilk = !ayar.isim; $('#kurbas').textContent = ilk ? 'Tanışalım' : 'Ayarlar'; $('#kaydet').textContent = ilk ? 'Başla' : 'Kaydet'; $('#isim').value = ayar.isim; $('#hitap').value = ayar.hitap; $('#sehir').value = ayar.sehir; $('#anahtar').value = ''; $('#anahtar').placeholder = T.anahtar() ? 'Kayıtlı. Değiştirmek için yenisini yapıştır' : 'Anahtarı buraya yapıştır';
+  $('#kuruyari').textContent = ''; $('#yukseklik').value = ayar.ses; $('#vazgec').hidden = ilk; $('#ayarek').hidden = ilk; $('#simgeekle').hidden = !(T.iphone && !T.simgeden); $('#kamerayon').textContent = ayar.on ? 'Ön kamera' : 'Arka kamera'; $('#hakkinda').textContent = HAKKINDA; $('#surum').textContent = 'Sürüm ' + SURUM;
   $('#hatira').replaceChildren(...(hatira.length ? hatira.map(h => { const b = document.createElement('button'); b.textContent = h + '  ×'; b.style.cssText = 'display:block;width:100%;text-align:left;margin-bottom:6px'; b.onclick = () => { hatira = hatira.filter(x => x !== h); defter.koy('hatira', hatira); ayarAc(); }; return b; }) : ['Henüz bir şey yok.'])); perde.hidden = false;
 }
 $('#ayar').onclick = ayarAc; $('#vazgec').onclick = () => perde.hidden = true; $('#anahtaral').onclick = () => T.adresAc('https://aistudio.google.com/apikey');
+$('#yapistir').onclick = async () => { const k = (await T.pano()).trim(), x = /^[\w.-]{20,200}$/.test(k); if (x) $('#anahtar').value = k; $('#kuruyari').textContent = x ? `Anahtar yapıştı. Şimdi ${$('#kaydet').textContent}’a bas.`.replace('Kaydet’a', 'Kaydet’e').replace('Başla’a', 'Başla’ya') : 'Kopyalanmış bir anahtar bulamadım. Google sayfasında kopyalama simgesine bas, sonra buraya dön.'; };
+$('#paylas').onclick = () => T.mesaj(DAVET);
+if (WEB) { $('#guncelbak').hidden = true; $('#saklama').textContent = 'Anahtar yalnız bu tarayıcıda durur, şifrelenmez; başkasının telefonunda kullanma.'; document.addEventListener('click', () => canli.uyan()); document.addEventListener('visibilitychange', () => { if (!document.hidden && canli.istek) canli.uyan(); }); }
+// iPhone klavyesi sayfayı kısaltmaz, üstüne biner: yazı kutusu görünen yere sığsın
+if (T.iphone && window.visualViewport) { const g = window.visualViewport, sigdir = () => { const acik = g.scale < 1.01 && innerHeight - g.height > 120; document.body.style.height = acik ? g.height + 'px' : ''; if (acik) scrollTo(0, 0); }; g.addEventListener('resize', sigdir); g.addEventListener('scroll', sigdir); }
 $('#kamerayon').onclick = () => { ayar.on = !ayar.on; kaydet(); $('#kamerayon').textContent = ayar.on ? 'Ön kamera' : 'Arka kamera'; if (kamera) { kameraKapat(); kameraAc(); } };
 $('#yukseklik').oninput = e => { ayar.ses = +e.target.value; kaydet(); };
 $('#sil').onclick = () => { gecmis = []; defter.koy('gecmis', gecmis); $('#sohbet').textContent = ''; canli.sap = null; perde.hidden = true; };
@@ -173,7 +179,7 @@ $('#kaydet').onclick = () => {
   if (!T.anahtar()) { $('#kuruyari').textContent = 'Konuşabilmem için Gemini anahtarı gerekiyor.'; ayar.isim = isim; kaydet(); return; }
   const ilk = !gecmis.length; Object.assign(ayar, { isim, hitap: $('#hitap').value.trim(), sehir: $('#sehir').value.trim() }); kaydet(); perde.hidden = true; T.bildirimIzni(); canli.dusus = 0; canli.yenile(); if (ilk) canli.yaz('[Kullanıcı seni telefonuna yeni kurdu. Adıyla selamla, iki kısa cümleyle kendini tanıt; konuşmak için ortadaki reaktöre dokunabileceğini söyle.]');
 };
-function anahtarGeldi(x) { const soz = x ? 'Anahtarın alındı.' : 'Anahtar saklanamadı.'; if (perde.hidden) bilgi(soz); else { $('#kuruyari').textContent = soz + (x ? ' Şimdi Kaydet’e bas.' : ''); if (x) $('#anahtar').placeholder = 'Kayıtlı. Değiştirmek için yenisini yapıştır'; } if (x) canli.yenile(); }
+function anahtarGeldi(x) { const soz = x ? 'Anahtarın alındı.' : 'Anahtar saklanamadı.'; if (perde.hidden) bilgi(soz); else { $('#kuruyari').textContent = soz + (x ? ` Şimdi “${$('#kaydet').textContent}” düğmesine bas.` : ''); if (x) $('#anahtar').placeholder = 'Kayıtlı. Değiştirmek için yenisini yapıştır'; } if (x) canli.yenile(); }
 function gelenAnahtar() { $('#gelen').hidden = false; }
 $('#gelenyok').onclick = () => { T.gelenAl(false); $('#gelen').hidden = true; };
 $('#gelenal').onclick = () => { const x = T.gelenAl(true); $('#gelen').hidden = true; bilgi(x ? 'Anahtarın kaydedildi.' : 'Anahtar kaydedilemedi.'); if (!ayar.isim) ayarAc(); else { perde.hidden = true; canli.yenile(); } };
@@ -197,7 +203,7 @@ Kadran.kur([
   { ad: 'mikrofon', soz: 'Mikrofon', is: mikrofon }, { ad: 'kamera', soz: 'Kamera', is: () => kamera ? kameraKapat() : T.anahtar() ? kameraAc() : ayarAc() }, { ad: 'ekran', soz: 'Ekranı izle', is: () => T.anahtar() ? T.izle(!izleniyor) : ayarAc() },
   { ad: 'foto', soz: 'Fotoğraf', is: () => $('#foto').click() }, { ad: 'hava', soz: 'Hava', is: () => gonder('Hava nasıl?') }, { ad: 'haber', soz: 'Haberler', is: () => gonder('Bugünün önemli haberlerini kısaca anlat.') },
   { ad: 'alarm', soz: 'Alarm', is: () => { $('#yazi').value = 'Sabah 7’ye alarm kur'; $('#yazi').focus(); } }, { ad: 'fener', soz: 'Fener', is: () => { const y = !Kadran.f; if (kamera) bilgi('Kamera açıkken fener yanmaz.'); else if (T.fener(y)) { Kadran.f = y; Kadran.yak('fener', y); } else bilgi('Bu telefonda fener yakılamadı.'); } },
-  { ad: 'bilgisayar', soz: 'Bilgisayar', is: () => PC.ac() }, { ad: 'sus', soz: 'Sustur', is: () => canli.kes() }], mikrofon);
+  { ad: 'bilgisayar', soz: 'Bilgisayar', is: () => PC.ac() }, { ad: 'sus', soz: 'Sustur', is: () => canli.kes() }].filter(b => !WEB || !['ekran', 'alarm', 'fener', 'bilgisayar'].includes(b.ad)), mikrofon);
 $('#yaz').onsubmit = e => { e.preventDefault(); const m = $('#yazi').value; $('#yazi').value = ''; gonder(m); };
 $('#yazi').onfocus = () => document.body.classList.add('klavye'); $('#yazi').onblur = () => document.body.classList.remove('klavye');
 giy(); gostergeler(); setInterval(gostergeler, 15000); gecmis.slice(-30).forEach(([k, m]) => satir(k, m, false));

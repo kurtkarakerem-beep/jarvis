@@ -9,7 +9,7 @@
 :root { --ana:#2fa8ff; --vurgu:#4df3ee; --zemin:#01050b; --kart:#051320; --cizgi:#12405e; --yazi:#e8f8ff; --soluk:#84b3ca; }
 * { box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent; }
 [hidden] { display:none !important; }
-html, body { height:100%; }
+html, body { height:100%; } body { height:100dvh; }
 body { background:radial-gradient(120% 70% at 50% 34%, color-mix(in srgb, var(--ana) 16%, var(--zemin)), var(--zemin) 72%); color:var(--yazi); font:16px/1.45 Bahnschrift, "Roboto Condensed", Roboto, system-ui, sans-serif;
   display:flex; flex-direction:column; overflow:hidden; user-select:none; -webkit-user-select:none; }
 button { font:inherit; color:var(--yazi); background:color-mix(in srgb, var(--ana) 9%, var(--kart)); border:1px solid var(--cizgi); min-height:44px; padding:8px 14px; }
@@ -47,6 +47,7 @@ header button { border:0; background:none; padding:8px 0 8px 10px; color:var(--s
 .perde label input, .perde label textarea { margin-top:5px; }
 .perde .sira { display:flex; gap:8px; } .perde .sira button { flex:1; }
 .perde .soluk { color:var(--soluk); font-size:15px; }
+#simgeekle { border:1px solid var(--ana); background:var(--kart); padding:12px 14px; }
 .perde .uyari { color:#ffb35c; min-height:1.4em; }
 .perde section { border-top:1px solid var(--cizgi); padding-top:12px; display:flex; flex-direction:column; gap:10px; }
 input[type=range] { padding:0; border:0; background:none; accent-color:var(--ana); height:44px; }
@@ -56,6 +57,7 @@ input[type=range] { padding:0; border:0; background:none; accent-color:var(--ana
 #pcyaz { display:flex; gap:8px; }
 #yeni { margin:0 12px 6px; padding:10px 12px; border:1px solid var(--ana); background:var(--kart); display:flex; align-items:center; gap:10px; } #yeni[hidden] { display:none; }
 #yeni div { flex:1; min-width:0; } #yeni p { margin:0; font-size:14px; color:var(--soluk); max-height:4.2em; overflow:hidden; white-space:pre-line; } #yeni button { flex:none; }
+#davet { width:min(62vw,230px); align-self:center; image-rendering:pixelated; }
 #gelen { justify-content:flex-end; background:color-mix(in srgb, var(--zemin) 82%, transparent); }
 #gelen div { background:var(--kart); border:1px solid var(--ana); padding:18px; display:flex; flex-direction:column; gap:12px; }
 </style>
@@ -80,14 +82,16 @@ input[type=range] { padding:0; border:0; background:none; accent-color:var(--ana
 
 <div class="perde" id="kur" hidden>
   <h2 id="kurbas">Tanışalım</h2>
+  <p id="simgeekle" hidden>iPhone'da önce Jarvis'i ana ekranına koy: Safari'de Paylaş düğmesine, sonra “Ana Ekrana Ekle”ye bas. Bilgilerini o simgeden açınca gir; Safari'de girdiklerin oraya geçmez.</p>
   <label>Adın<input id="isim" autocomplete="off" maxlength="30"></label>
   <label>Sana nasıl sesleneyim? Boş bırakırsan adınla.<input id="hitap" autocomplete="off" maxlength="30"></label>
   <label>Şehrin, hava durumu için<input id="sehir" autocomplete="off" maxlength="40"></label>
   <section>
     <label>Gemini anahtarın<input id="anahtar" type="password" autocomplete="off" placeholder="Anahtarı buraya yapıştır"></label>
-    <div class="sira"><button id="anahtaral">Ücretsiz anahtar al</button><button id="anahtarqr">QR kodla al</button></div>
-    <p class="soluk">Açılan Google sayfasında “Create API key”e bas, kopyala, buraya yapıştır. Bilgisayarında Jarvis varsa “QR kodla al”a bas, oradaki kodu okut.</p>
-    <p class="soluk">Konuşurken sesin, izin verirsen kameran ve ekranın yanıt için Google Gemini'ye gider. Ücretsiz anahtarda Google bunları ürünlerini geliştirmek için kullanabilir. Anahtar telefonunda şifreli kalır.</p>
+    <div class="sira"><button id="anahtaral">1. Anahtar al</button><button id="yapistir">2. Yapıştır</button></div>
+    <p class="soluk">Ücretsizdir. “Anahtar al” Google sayfasını açar: hesabınla gir, “Create API key”e bas ve kopyala. Buraya dönüp “Yapıştır”a bas.</p>
+    <button id="anahtarqr">Bilgisayarımdaki Jarvis'ten QR kodla al</button>
+    <p class="soluk">Konuşurken sesin, izin verirsen kameran ve ekranın yanıt için Google Gemini'ye gider. Ücretsiz anahtarda Google bunları ürünlerini geliştirmek için kullanabilir. <span id="saklama">Anahtar telefonunda şifreli kalır.</span></p>
   </section>
   <p class="uyari" id="kuruyari" role="alert"></p>
   <button class="dolu" id="kaydet">Kaydet</button>
@@ -95,6 +99,9 @@ input[type=range] { padding:0; border:0; background:none; accent-color:var(--ana
   <section id="ayarek">
     <label>Ses yüksekliği<input id="yukseklik" type="range" min="1" max="6" step="0.5"></label>
     <div class="sira"><button id="kamerayon">Ön kamera</button><button id="sil">Sohbeti sil</button></div>
+    <p class="soluk">Arkadaşına ver: telefonunun kamerasıyla bu kodu okutsun ya da bağlantıyı gönder.</p>
+    <img id="davet" src="img/davet.png" alt="Jarvis kurulum sayfasının QR kodu">
+    <button id="paylas" class="dolu">Arkadaşına gönder</button>
     <p class="soluk">Hatırladıklarım</p>
     <div id="hatira"></div>
     <div class="sira" style="align-items:center"><span id="surum" style="flex:1"></span><button id="guncelbak">Güncellemeye bak</button></div>
@@ -127,6 +134,7 @@ input[type=range] { padding:0; border:0; background:none; accent-color:var(--ana
 <script src="kadran.js"></script>
 <script src="karekod.js"></script>
 <script src="canli.js"></script>
+<script src="tarayici.js"></script>
 <script src="uygulama.js"></script>
 <script src="bilgisayar.js"></script>
 </body>

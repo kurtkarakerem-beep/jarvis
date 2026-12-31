@@ -73,9 +73,11 @@ class Canli {
     this.isler--; if (no === this.no) this.yolla({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { result: String(c).slice(0, 6000) } }] } }, false);
   }
 
-  // hoparlör
+  // hoparlör; tarayıcı sesi ancak bir dokunuştan sonra açtırır
+  uyan() { if (!this.mikrofon) this.oturum('playback'); this.cikis = this.cikis || new AudioContext({ sampleRate: 24000 }); for (const x of [this.cikis, this.mikrofon && this.mikrofon.x]) if (x && x.state !== 'running' && x.state !== 'closed') x.resume().catch(() => {}); }
+  oturum(tur) { if (navigator.audioSession && navigator.audioSession.type !== tur) navigator.audioSession.type = tur; }      // yalnız iPhone'da var: sessiz tuşu Jarvis'i susturmasın, mikrofon da çalışsın
   cal(b64) {
-    this.cikis = this.cikis || new AudioContext({ sampleRate: 24000 }); const x = this.cikis; if (x.state === 'suspended') x.resume();
+    this.uyan(); const x = this.cikis;
     const h = atob(b64), n = h.length >> 1, kutu = x.createBuffer(1, n, 24000), v = kutu.getChannelData(0); let g = 0;
     for (let i = 0; i < n; i++) { let q = h.charCodeAt(2 * i) | h.charCodeAt(2 * i + 1) << 8; if (q > 32767) q -= 65536; v[i] = q / 32768; g += v[i] * v[i]; }
     const k = x.createBufferSource(); k.buffer = kutu; k.connect(this.yukselt(x)); this.vakit = Math.max(this.vakit, x.currentTime + .06); k.start(this.vakit);
@@ -93,12 +95,12 @@ class Canli {
   // mikrofon
   async mikrofonAc() {
     if (this.mikrofon) return true;
-    let akis; try { akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); } catch { this.o.hata('mikrofon'); return false; }
-    const x = new AudioContext({ sampleRate: 16000 }); await x.audioWorklet.addModule('mikrofon.js');
-    const d = new AudioWorkletNode(x, 'mikrofon', { numberOfOutputs: 0 }); x.createMediaStreamSource(akis).connect(d);
+    this.oturum('play-and-record'); let akis; try { akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); } catch { this.oturum('playback'); this.o.hata('mikrofon'); return false; }
+    const x = new AudioContext({ sampleRate: 16000 }); x.resume().catch(() => {}); await x.audioWorklet.addModule('mikrofon.js');
+    const web = Telefon.tarayici, d = new AudioWorkletNode(x, 'mikrofon', { numberOfOutputs: web ? 1 : 0 }); x.createMediaStreamSource(akis).connect(d); if (web) d.connect(x.destination);      // çıkışı sessizdir; Safari bağlı olmayan düğümü çalıştırmayabilir
     d.port.onmessage = e => { if (!this.mikrofon) return; if (!this.calan.size) this.o.duzey(e.data.duzey * 7); if (this.bagli) { const b = new Uint8Array(e.data.ses); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); this.yolla({ realtimeInput: { audio: { data: btoa(s), mimeType: 'audio/pcm;rate=16000' } } }, false); } };
     this.mikrofon = { akis, x }; this.o.hoparlor(true); akis.getTracks()[0].onended = () => { this.mikrofonKapat(); if (this.istek) this.mikrofonAc(); };      // başka uygulama aldıysa yeniden dene
     this.baglan(); this.hal(this.bagli ? this.bos() : 'baglaniyor'); return true;
   }
-  mikrofonKapat() { const m = this.mikrofon; this.mikrofon = null; if (m) { m.akis.getTracks().forEach(t => { t.onended = null; t.stop(); }); m.x.close(); this.o.hoparlor(false); if (this.bagli) this.yolla({ realtimeInput: { audioStreamEnd: true } }, false); } }
+  mikrofonKapat() { const m = this.mikrofon; this.mikrofon = null; if (m) { m.akis.getTracks().forEach(t => { t.onended = null; t.stop(); }); m.x.close(); this.oturum('playback'); this.o.hoparlor(false); if (this.bagli) this.yolla({ realtimeInput: { audioStreamEnd: true } }, false); } }
 }

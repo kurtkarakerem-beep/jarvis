@@ -1,6 +1,7 @@
 """Telefon uygulamasını derler: jarvis/telefon.apk. Yalnız geliştirene gerekir, kullananlar bunu çalıştırmaz.
 
 python -m jarvis.android.derle <araçlar> <iş klasörü> <imza klasörü> [sayfa]
+Kurulum sayfası (docs):  python -m jarvis.android.derle site
 araçlar: içinde jdk, tools (Android build-tools) ve platform klasörleri. "sayfa" denirse yalnız sayfanın dosyaları hazırlanır.
 İmza klasörü saklanmalı ve paylaşılmamalı: güncellemeler aynı imzayı ister.
 """
@@ -13,8 +14,8 @@ import sys
 import zipfile
 from pathlib import Path
 
-from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPixmap
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QPainter, QPixmap, QPolygonF
 
 from .. import about, logo, persona, reaktor, world
 
@@ -42,13 +43,63 @@ def page(to: Path):
     info = f"Geliştiriciler: {' ve '.join(about.MAKERS)}. İlham kaynağı: Alp Ünlü. Kod Claude Code ile yazıldı. Reklam yok, satılamaz."
     kara = [n for dot in json.loads((Path(world.__file__).parent / "kara.json").read_text("utf-8")) for n in dot[:2]]      # Ultron'un dünyası: enlem, boylam
     (to / "veri.js").write_text("'use strict';\n" + "".join(f"const {k} = {json.dumps(v, ensure_ascii=False)};\n" for k, v in (
-        ("KISILER", who), ("INSAN", persona.HUMAN), ("KIMLIK", about.IDENTITY), ("HAKKINDA", info), ("SURUM", about.VERSION), ("KARA", kara))), "utf-8")
+        ("KISILER", who), ("INSAN", persona.HUMAN), ("KIMLIK", about.IDENTITY), ("HAKKINDA", info), ("SURUM", about.VERSION), ("DAVET", about.INVITE), ("KARA", kara))), "utf-8")
     for n in range(reaktor.LAST + 1):      # reaktör yalnız Jarvis'indir; Friday'in çiçeğini ve Ultron'un dünyasını kadran.js çizer
         plate = reaktor.plate(n, 320, persona.ALL["jarvis"])
         image = art(640, lambda q: q.drawPixmap(QRectF(0, 0, 640, 640), plate, QRectF(plate.rect())))
         if not image.save(str(to / "img" / f"jarvis-{n}.webp"), "WEBP", 86):
             sys.exit("WebP yazılamadı.")
     logo.pixmap(192).save(str(to / "img" / "logo.webp"), "WEBP", 92)
+    code(about.GET, to / "img" / "davet.png")
+
+
+def code(text: str, to: Path):
+    """QR kod; kenar boşluğu okunması için gerekir."""
+    import cv2
+    q = cv2.copyMakeBorder(cv2.QRCodeEncoder.create().encode(text), 3, 3, 3, 3, cv2.BORDER_CONSTANT, value=255)
+    to.write_bytes(cv2.imencode(".png", cv2.resize(q, None, fx=8, fy=8, interpolation=cv2.INTER_NEAREST))[1].tobytes())
+
+
+def site(to: Path):
+    """GitHub Pages: kurulum sayfası ve kurmadan, tarayıcıda çalışan Jarvis."""
+    if to.exists():
+        shutil.rmtree(to)                      # yalnız bu işlevin yazdığı klasör
+    page(to / "uygulama")
+    app = to / "uygulama" / "index.html"
+    app.write_text(app.read_text("utf-8").replace("<title>", '<link rel="manifest" href="manifest.json">\n<link rel="apple-touch-icon" href="img/simge.png">\n<meta name="apple-mobile-web-app-title" content="Jarvis">\n<meta name="theme-color" content="#01050b">\n<title>', 1), "utf-8")
+    (to / "uygulama" / "manifest.json").write_text(json.dumps({"name": "Jarvis", "short_name": "Jarvis", "lang": "tr", "start_url": "./", "display": "standalone", "background_color": "#01050b", "theme_color": "#01050b",
+                                                              "icons": [{"src": "img/simge.png", "sizes": "512x512", "type": "image/png"}]}, ensure_ascii=False), "utf-8")
+    s = persona.ALL["jarvis"]
+    art(512, lambda p: (p.fillRect(0, 0, 512, 512, QColor("#07172b")), logo.draw(p, 258, 260, 210, s))).save(str(to / "uygulama" / "img" / "simge.png"))
+    logo.pixmap(256).save(str(to / "logo.png"))
+    code(about.GET, to / "kod.png")
+    for f in (HERE / "site").iterdir():
+        text = f.read_text("utf-8")
+        for k, v in (("@REPO@", about.REPO), ("@SITE@", about.SITE), ("@YAPAN@", " ve ".join(about.MAKERS))):
+            text = text.replace(k, v)
+        (to / ("index.html" if f.name == "giris.html" else f.name)).write_text(text, "utf-8", newline="\n")
+    for name, words in (("telefon", "Telefon için Jarvis"), ("bilgisayar", "Bilgisayar için Jarvis")):
+        sign(words).save(str(to / f"dugme-{name}.png"))
+
+
+def sign(words: str) -> QPixmap:
+    """README'deki büyük düğme."""
+    image = QPixmap(760, 150)
+    image.fill(Qt.GlobalColor.transparent)
+    p = QPainter(image)
+    p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#2fa8ff"))
+    p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in ((0, 0), (732, 0), (760, 28), (760, 150), (28, 150), (0, 122))]))
+    n = QFontDatabase.addApplicationFont(r"C:\Windows\Fonts\bahnschrift.ttf")      # ekransız çalışırken yazı tipleri yüklü gelmez
+    font = QFont(QFontDatabase.applicationFontFamilies(n)[0])
+    font.setPixelSize(58)
+    font.setWeight(QFont.Weight.DemiBold)
+    p.setFont(font)
+    p.setPen(QColor("#01050b"))
+    p.drawText(QRectF(0, 0, 760, 150), Qt.AlignmentFlag.AlignCenter, words)
+    p.end()
+    return image
 
 
 def look(res: Path):
@@ -112,4 +163,8 @@ def main(kit: Path, work: Path, keys: Path, only=False):
 if __name__ == "__main__":
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     app = QGuiApplication([])
+    if sys.argv[1:] == ["site"]:
+        site(HERE.parent.parent / "docs")
+        sys.exit(0)
     main(*map(Path, sys.argv[1:4]), "sayfa" in sys.argv[4:])
+    site(HERE.parent.parent / "docs")          # telefon uygulamasıyla aynı sürümde kalsın

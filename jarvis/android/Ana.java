@@ -441,6 +441,14 @@ public class Ana extends Activity {
         }
 
         @JavascriptInterface
+        public String pano() {                       // Yapıştır düğmesi; anahtara benzemeyen kopya sayfaya verilmez
+            android.content.ClipData d = getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
+            CharSequence s = d == null || d.getItemCount() == 0 ? null : d.getItemAt(0).getText();
+            String k = s == null ? "" : s.toString().trim();
+            return k.matches("[\\w.-]{20,200}") ? k : "";
+        }
+
+        @JavascriptInterface
         public boolean gelenAl(boolean kullan) {
             String k = gelen;
             gelen = null;
