@@ -10,7 +10,7 @@ import time
 import psutil
 from PyQt6.QtCore import QBuffer, QPoint, QRect, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QCursor, QGuiApplication, QImage, QKeySequence, QPixmap, QShortcut
-from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+from PyQt6.QtWidgets import (QScrollArea, QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                              QListWidget, QListWidgetItem, QMainWindow, QMenu, QPlainTextEdit, QPushButton, QSlider, QSpinBox, QStackedWidget, QTabWidget,
                              QTextBrowser, QVBoxLayout, QWidget)
 
@@ -221,7 +221,17 @@ class SettingsDialog(QDialog):
             form.addRow(title, w)
         box = QVBoxLayout(self)
         box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(12)
         box.addWidget(label("Ayarlar", "title"))
+        self.body, self.area = QWidget(), QScrollArea()         # orta kısım kayar, düğmeler hep görünür
+        self.body.setObjectName("govde")
+        self.area.setStyleSheet("QScrollArea, #govde { background: transparent; border: 0; }")
+        self.area.setWidgetResizable(True)
+        self.area.setWidget(self.body)
+        box.addWidget(self.area, 1)
+        inner = QVBoxLayout(self.body)
+        inner.setContentsMargins(0, 0, 14, 0)
+        inner.setSpacing(12)
         checks = QGridLayout()
         checks.setHorizontalSpacing(24)
         checks.setVerticalSpacing(10)
@@ -248,9 +258,9 @@ class SettingsDialog(QDialog):
         self.alarm = QCheckBox("Hata olunca kırmızı alarm")
         self.alarm.setChecked(s["hata_alarmi"])
         checks.addWidget(self.alarm, 6, 0)
-        box.addLayout(form)
-        box.addLayout(checks)
-        box.addWidget(label("Anahtarı aistudio.google.com/apikey adresinden ücretsiz alırsın. Bu bilgisayarda şifreli saklanır. "
+        inner.addLayout(form)
+        inner.addLayout(checks)
+        inner.addWidget(label("Anahtarı aistudio.google.com/apikey adresinden ücretsiz alırsın. Bu bilgisayarda şifreli saklanır. "
                             "Ücretsiz kullanımda Google yazdıklarını inceleyebilir; şifre ve özel bilgi yazma. Konuşurken ekranın "
                             "değiştikçe Google'a gider; şifre, banka ve gizli sekme pencereleri açıkken gönderilmez.\n\nBazı bölümler Alp Ünlü'nün JARVIS V3'ünden "
                             "uyarlandı (LISANS-JARVIS-V3.md).", "dim", True))
@@ -259,6 +269,33 @@ class SettingsDialog(QDialog):
         row.addWidget(button("Vazgeç", self.reject))
         row.addWidget(button("Kaydet", self.save, "primary"))
         box.addLayout(row)
+        for w in (self.tongue, self.call, self.live_voice, self.camera, self.upper, self.model, self.loud, self.air):
+            w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            w.installEventFilter(self)
+
+    def eventFilter(self, w, e):
+        """Pencereyi kaydırırken tekerlek, altından geçen ayarı değiştirmesin."""
+        if e.type() == e.Type.Wheel:
+            e.ignore()
+            return True
+        return super().eventFilter(w, e)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.fit((self.parentWidget() or self).screen().availableGeometry())
+
+    def fit(self, room):
+        """Ekranın kullanılabilir yerine sığar, dışına taşmaz."""
+        edge = max(32, self.frameGeometry().height() - self.height())        # başlık çubuğu
+        bar = self.area.verticalScrollBar().sizeHint().width()
+        width = min(max(690, self.body.minimumSizeHint().width() + 52 + bar), room.width() - 20)      # uzun dillerde genişler
+        self.setMinimumWidth(min(690, width))
+        inside = self.body.layout().totalHeightForWidth(width - 48 - bar)
+        rest = self.layout().sizeHint().height() - self.area.sizeHint().height()
+        self.resize(width, min(max(inside, self.body.sizeHint().height()) + rest + 4, room.height() - edge - 16))
+        x = min(max(self.x(), room.left() + 8), room.right() - self.width() - 8)
+        y = min(max(self.y(), room.top() + 8), room.bottom() - self.height() - edge - 6)
+        self.move(max(room.left(), x), max(room.top(), y))
 
     def reject(self):
         self.core.settings.values.update(self.before)
