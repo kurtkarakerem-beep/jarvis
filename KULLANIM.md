@@ -80,9 +80,26 @@ Hiçbir programı kendiliğinden kapatmaz. Ayarlar'dan susturabilirsin. Günün 
 Yalnızca şunlarda sorar: silme, sistem ayarı değiştiren ya da program çalıştıran komut, silme ya da sistem komutu içeren özellik, para harcama, bir de ekranını
 görürken senin adını söylemediğin birine mesaj gönderme. Hep sorsun istersen Ayarlar'dan "Sormadan yap"ı kapat.
 
-## Telefondan kullanma
+## Telefon uygulaması
 
-"Telefon" düğmesine bas, telefonunun kamerasıyla kodu okut. Telefon ve bilgisayar aynı Wi-Fi'da olmalı. Windows sorarsa yalnızca "Özel ağlar"a izin ver.
+Jarvis'in kendi Android uygulaması var: aynı kadran, aynı reaktör, Jarvis, Friday ve Ultron. Tek başına çalışır, bilgisayarın açık olması gerekmez. Android 8 ve üstü ister.
+
+**Kurma:** Sohbetin altındaki "Telefona kur" düğmesine bas ya da "Jarvis'i telefonuma kur" de.
+1. Telefonda Ayarlar > Telefon hakkında > "Yapı numarası"na 7 kez dokun. Sonra Geliştirici seçenekleri > "USB hata ayıklama"yı aç.
+2. Telefonu kabloyla tak, telefonda çıkan soruya izin ver.
+3. "Telefona indir ve kur"a bas. Tarayıcı açılmaz, uygulama doğrudan kurulur ve açılır.
+4. İstersen "Gemini anahtarımı da aktar"a bas, telefonda "Kullan"ı seç. Aktarmazsan uygulama anahtarı ilk açılışta sorar.
+
+Bilgisayarı olmayan biri `jarvis-telefon.apk` dosyasını GitHub'daki sürüm sayfasından indirip açabilir; Android o zaman "bilinmeyen uygulama" izni sorar.
+
+**Kullanma:** Ortadaki reaktöre dokun ve konuş. Uygulama açar, YouTube'da ve haritada arar, alarm ve sayaç kurar, feneri yakar, sesi ayarlar, haberleri ve havayı söyler, fotoğraftaki soruyu çözer. Mesajı hazırlar ama göndermeyi, numarayı çevirir ama aramayı sana bırakır.
+"Ekranı izle" deyince Android izin sorar; sonra ekranını sürekli izler, video durunca yorumunu söyler. Bildirimdeki "Durdur" bırakır. Videonun sesini ancak hoparlörden çalıyorsa ve mikrofon açıksa duyar.
+
+Sesin, izin verirsen kameran ve ekranın yanıt için Google Gemini'ye gider. Ücretsiz anahtarda Google bunları ürünlerini geliştirmek için kullanabilir. Şifre ve banka ekranında izlemeyi durdur. Anahtarın telefonda şifreli durur.
+
+## Telefondan kullanma (tarayıcıyla)
+
+"Telefon" düğmesine bas, telefonunun kamerasıyla kodu okut. Telefon ve bilgisayar aynı Wi-Fi'da ya da Bluetooth ağında olmalı. Windows sorarsa yalnızca "Özel ağlar"a izin ver.
 Telefonda aynı Jarvis açılır: küresi, bedeni, Friday ve Ultron da orada. Altta üç bölüm var:
 
 - **Sohbet:** yaz ya da klavyenin mikrofonuyla söyle; bilgisayarda yapılan her iş buradan da olur.
@@ -116,12 +133,20 @@ Gönder, teslim et, sil, izin ver, yükle gibi düğmelere sen söylemediysen ö
 İş sürerken telefonun ekran görüntüleri Gemini'ye gider: özel sohbetlerini kapat. Her adım birkaç saniye sürer, çok hızlı oyunlarda iyi değildir. Ödevde yanılabilir, teslim etmeden bak.
 Bir iş Gemini'nin ücretsiz günlük hakkından yer: her bakış bir istektir.
 
-### Kablosuz bağlama
-Kablo olmadan da çalışır. Android 11 ya da üstü ve bilgisayarla aynı Wi-Fi gerekir.
-1. Bilgisayarda "telefonu kablosuz bağla" de. Ekrana bir kod gelir.
-2. Telefonda Ayarlar > Geliştirici seçenekleri > Kablosuz hata ayıklama'yı aç, "Cihazı QR koduyla eşle"ye bas, kodu oradan okut.
+### Bluetooth'la bağlama
+Wi-Fi gerekmez. "Telefonu Bluetooth'la bağla" de, açılan pencere adımları gösterir:
+1. Android telefonu bir kez kabloyla tak (USB hata ayıklama açık), "Hazırla"ya bas, kabloyu çıkar.
+2. Telefonu bilgisayarla Bluetooth'tan eşle. Telefonda "Bluetooth ile internet paylaşımı"nı aç.
+3. Windows'un Bluetooth ayarlarında telefonun yanındaki üç noktadan "Kişisel Alan Ağı'na (PAN) katıl"ı seç.
 
-Bir kez eşlemek yeter; aynı ağda olunca kendiliğinden bağlanır. Kablo takılıysa kablo kullanılır. Eşlenen bilgisayar telefonunu görebilir ve kullanabilir, bu yüzden yalnız kendi ev ağında aç. Kapatmak için aynı pencerede "Kablosuzu kapat"a bas.
+Sonra Jarvis kendiliğinden bağlanır; bütün telefon komutları, mesaj okuma ve telefon sayfası bu ağdan çalışır. Telefon yeniden başlarsa 1. adımı, Bluetooth koparsa 3. adımı yinele.
+
+- Bluetooth yavaştır: komutlar ve mesajlar rahat çalışır, ekran görüntüsü bulanık ve gecikmeli gelir.
+- Bilgisayar başka ağa bağlı değilse internete telefonunun kotasından girer.
+- "Hazırla", telefonda bir hata ayıklama kapısı açar. İzin vermediğin bilgisayar giremez. "Kapat ve unut" kapıyı kapatır, telefonu yeniden başlatmak da kapatır.
+- iPhone bu yolla kullanılamaz.
+
+Daha hızlı görüntü istersen "telefonu Wi-Fi ile bağla" de: Android 11 ve aynı Wi-Fi gerekir, kodu Geliştirici seçenekleri > Kablosuz hata ayıklama > "Cihazı QR koduyla eşle" ile okut. Eşlenen bilgisayar telefonunu görebilir ve kullanabilir, yalnız kendi ev ağında aç.
 
 ## Mesajlar ve e-posta
 - "Mesajlarımı oku", "WhatsApp mesajlarımı oku", "kim yazmış": bağlı telefonun bekleyen bildirimlerinden okur (WhatsApp, SMS, Instagram, Telegram, Messenger, Signal, Discord, Gmail, Outlook). Telefonda okundu görünmez. Bildirimi silinmiş ya da kapatılmış mesajları göremez.
@@ -290,6 +315,11 @@ Kişilerin kim olduğunu söylemez.
 (en çok 40). İnternete bir şey gitmez. "Nöbeti bitir" ile durur. Yalnızca kendi odanda kullan; bu bir oyuncak bekçidir, gerçek alarm yerine geçmez.
 
 **Acil durum:** "Acil durum protokolü" dersen kamera, mikrofon, telefon bağlantısı ve özel mod kapanır, bilgisayar kilitlenir. Mikrofonu sonra elle açarsın. 112'yi aramaz.
+
+### Birlikte izleme
+
+"Benimle izle", "film izleyelim" ya da "ekranımı sürekli izle" de. Jarvis saniyede bir ekrana bakar, videonun sesini dinler, dakikada bir kısa not alır. Video bitince kendi yorumunu söyler; arada "az önce ne oldu" diye sorabilirsin. "Birlikte izlemeyi kapat" bitirir.
+Açıkken ekran görüntülerin ve bilgisayarın çaldığı ses Gemini'ye gider ve ücretsiz kullanım sınırından yer. Şifre, banka ve gizli sekme pencerelerinde hiçbir şey alınmaz.
 
 ## Görsel oluşturma
 

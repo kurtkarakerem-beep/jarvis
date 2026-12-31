@@ -10,6 +10,8 @@ Bilgisayarını konuşarak kullanmanı sağlayan masaüstü asistanı. Türkçe 
 - Konuşarak ya da yazarak uygulama, pencere, ses, dosya ve internet işlerini yapar.
 - İzin verirsen ekranını görür, fareyi ve klavyeyi kullanıp işi bitirir.
 - Elini kamerayla izler: pencere taşırsın, hologram parçalarına ayırırsın.
+- Kendi Android uygulaması var: sohbetteki "Telefona kur" düğmesi kabloyla, tarayıcı açmadan kurar. Bilgisayarsız, tek başına çalışır.
+- Seninle video izler, bitince yorumunu söyler.
 - Kabloyla bağlı Android telefonu yönetir. Telefonun tarayıcısından da konuşabilirsin.
 - Yüzünü takip eder, istersen sen kalkınca ya da tanımadığı bir yüz görünce ekranı kilitler, dönünce açar.
 - Londra, Finlandiya, Singapur, Yeni Zelanda ve İzlanda'nın herkese açık kameralarını gösterir; Türkiye'de il adını söyleyince belediyenin canlı yayınını, yoksa aramayı tarayıcıda açar.

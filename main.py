@@ -67,6 +67,8 @@ def main() -> int:
     else:
         window.first_run()
     watch_door(window)
+    from jarvis import nabiz
+    pulse = nabiz.Beat(window)              # takılma olursa yeri hata.log'a yazılır
     window.start_info()
     threading.Thread(target=tools.installed_apps, daemon=True).start()
     if woken:                             # "Jarvis uyan" ile açıldı: öne gel ve dinle
@@ -99,6 +101,7 @@ def main() -> int:
             print(e)
     threading.Thread(target=news, daemon=True, name="guncelleme").start()
     code = app.exec()
+    pulse.stop()
     del mine
     # Her şey kaydedildi. Arka plandaki ses işleri silinmiş nesnelere dokunmadan burada bitsin.
     sys.stdout and sys.stdout.flush()
