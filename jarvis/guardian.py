@@ -5,6 +5,7 @@ import ctypes
 import math
 import threading
 import time
+from ctypes import wintypes
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPixmap, QRadialGradient
@@ -28,6 +29,80 @@ def windows_locked() -> bool:
     return not desk
 
 
+class Shield:
+    """Kilitliyken klavyeyi ve fareyi yutar; yalnız Enter'ı haber verir. Windows'un kendi şifre ekranında etkisi yoktur.
+
+    Ctrl+Alt+Del'i hiçbir program tutamaz. Jarvis kapanırsa kanca da kalkar; arayüzü donarsa HUNG saniye sonra tuşlar serbest kalır."""
+    HUNG, RENEW = 20.0, 2000
+
+    def __init__(self, on_enter):
+        self.on_enter, self.beat, self._thread, self._id, self._ready = on_enter, time.monotonic(), None, 0, threading.Event()
+
+    def start(self):
+        if self._thread is None and QGuiApplication.platformName() == "windows":
+            self.beat = time.monotonic()
+            self._ready.clear()
+            self._thread = threading.Thread(target=self._run, daemon=True, name="kilit-kalkani")
+            self._thread.start()
+
+    def stop(self):
+        if self._thread:
+            self._ready.wait(2)
+            user32.PostThreadMessageW(self._id, 0x12, 0, 0)
+            self._thread.join(2)
+            self._thread = None
+
+    def swallow(self, mouse: bool, what: int, key: int = 0, extra: int = 0) -> bool:
+        """Bu olay yutulsun mu? Bırakma olayları geçer ki kilitten önce basılı tutulan tuş takılı kalmasın."""
+        if time.monotonic() - self.beat > self.HUNG:
+            return False
+        if mouse:
+            return what not in (0x202, 0x205, 0x208, 0x20C)
+        if what not in (0x100, 0x104):
+            return False
+        if key == 0x0D:
+            self.on_enter()
+        return True
+
+    def _run(self):
+        user, kernel = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+
+        class Key(ctypes.Structure):
+            _fields_ = [("key", wintypes.DWORD), ("scan", wintypes.DWORD), ("flags", wintypes.DWORD), ("time", wintypes.DWORD), ("extra", ctypes.c_size_t)]
+
+        class Mouse(ctypes.Structure):
+            _fields_ = [("pt", wintypes.POINT), ("data", wintypes.DWORD), ("flags", wintypes.DWORD), ("time", wintypes.DWORD), ("extra", ctypes.c_size_t)]
+        kind = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+        user.CallNextHookEx.argtypes, user.CallNextHookEx.restype = [ctypes.c_void_p, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM], ctypes.c_ssize_t
+        user.SetWindowsHookExW.argtypes, user.SetWindowsHookExW.restype = [ctypes.c_int, kind, ctypes.c_void_p, wintypes.DWORD], ctypes.c_void_p
+        user.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
+        user.SetTimer.argtypes, user.SetTimer.restype = [ctypes.c_void_p, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p], ctypes.c_size_t
+        kernel.GetModuleHandleW.restype, kernel.GetModuleHandleW.argtypes = ctypes.c_void_p, [wintypes.LPCWSTR]
+
+        def catch(mouse):
+            def seen(code, what, where):
+                if code >= 0:
+                    info = ctypes.cast(where, ctypes.POINTER(Mouse if mouse else Key)).contents
+                    if self.swallow(mouse, what, 0 if mouse else info.key, info.extra):
+                        return 1
+                return user.CallNextHookEx(None, code, what, where)
+            return kind(seen)
+        calls, module = {13: catch(False), 14: catch(True)}, kernel.GetModuleHandleW(None)
+        hook = lambda: [h for h in (user.SetWindowsHookExW(n, call, module, 0) for n, call in calls.items()) if h]
+        message, self._id = wintypes.MSG(), kernel.GetCurrentThreadId()
+        user.PeekMessageW(ctypes.byref(message), None, 0, 0, 0)
+        hooks = hook()
+        user.SetTimer(None, 0, self.RENEW, None)
+        self._ready.set()
+        while user.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+            if message.message == 0x113:        # Windows yavaş kancayı sessizce atar: önce yenisini tak, sonra eskisini çöz
+                old, hooks = hooks, hook()
+                for h in old:
+                    user.UnhookWindowsHookEx(h)
+        for h in hooks:
+            user.UnhookWindowsHookEx(h)
+
+
 class LockScreen(QWidget):
     """Bir ekranı tümüyle örter. Yalnızca Jarvis kaldırır."""
     password = pyqtSignal()
@@ -37,11 +112,7 @@ class LockScreen(QWidget):
         self.main, self.hint, self.free, self.rings, self.began = main, hint, False, Rings(), time.monotonic()
         self.setWindowTitle("Kilitli")
         self.setGeometry(screen.geometry())
-        self.setCursor(Qt.CursorShape.ArrowCursor)
-        if main:
-            self.button = QPushButton("Windows şifremle aç", self)
-            self.button.setStyleSheet(f"QPushButton {{ color: {Skin.now.text}; background: {Skin.now.card}; border: 1px solid {Skin.now.main}; padding: 10px 20px; font-size: 14px; }} QPushButton:hover {{ background: {Skin.now.line}; }}")
-            self.button.clicked.connect(self.password)
+        self.setCursor(Qt.CursorShape.BlankCursor)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(40 if main else 500)
@@ -55,10 +126,10 @@ class LockScreen(QWidget):
         if self.main:
             self.update()
 
-    def resizeEvent(self, _):
-        if self.main:
-            self.button.adjustSize()
-            self.button.move((self.width() - self.button.width()) // 2, round(self.height() * .87))
+    def keyPressEvent(self, e):
+        """Kalkanın olmadığı yerde (Mac) de yalnız Enter işe yarar."""
+        if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not e.isAutoRepeat():
+            self.password.emit()
 
     def closeEvent(self, e):
         e.accept() if self.free else e.ignore()
@@ -83,6 +154,7 @@ class LockScreen(QWidget):
         self.rings.draw(p, w / 2, h * .36, r, t * 2, .25 + .1 * math.sin(t * 2), s, 0, min(1.0, t / 1.2), ink)
         text(p, QRectF(0, h * .66, w, h * .08), "Bu bilgisayar Jarvis tarafından kilitlenmiştir", s.text, font(max(20, round(h * .036)), 400, DISPLAY), Qt.AlignmentFlag.AlignCenter)
         text(p, QRectF(0, h * .745, w, h * .05), self.hint, s.dim, font(max(13, round(h * .018))), Qt.AlignmentFlag.AlignCenter)
+        text(p, QRectF(0, h * .86, w, h * .05), "Windows şifrenle açmak için Enter'a bas", s.text, font(max(14, round(h * .021))), Qt.AlignmentFlag.AlignCenter)
 
 
 class Lock:
@@ -90,10 +162,23 @@ class Lock:
 
     def __init__(self, on_password):
         self.on_password, self.covers, self.timer, self.seen = on_password, [], None, False
+        self.shield, self.pulse = Shield(self._enter), QTimer()
+        self.pulse.timeout.connect(self._beat)
 
     @property
     def on(self):
         return bool(self.covers)
+
+    def _beat(self):
+        self.shield.beat = time.monotonic()
+
+    def _enter(self):
+        """Kalkanın iş parçacığından gelir; sinyal arayüze taşır."""
+        try:
+            for cover in self.covers[:1]:
+                cover.password.emit()
+        except RuntimeError:                # örtü tam o anda kalktı
+            pass
 
     def show(self, name):
         if self.covers:
@@ -105,6 +190,8 @@ class Lock:
             self.covers.append(cover)
             cover.show()
         self.covers[0].activateWindow()
+        self.pulse.start(1000)
+        self.shield.start()
 
     def ask(self):
         """Windows'u kilitler; parola girilip masaüstü geri gelince örtüyü de kaldırır. Parolayı biz görmeyiz."""
@@ -131,6 +218,8 @@ class Lock:
             self.on_password()
 
     def hide(self):
+        self.shield.stop()
+        self.pulse.stop()
         for cover in self.covers:
             cover.lift()
         self.covers = []
