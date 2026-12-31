@@ -82,18 +82,21 @@ görürken senin adını söylemediğin birine mesaj gönderme. Hep sorsun ister
 
 ## Telefon uygulaması
 
-Jarvis'in kendi Android uygulaması var: aynı kadran, aynı reaktör, Jarvis, Friday ve Ultron. Tek başına çalışır, bilgisayarın açık olması gerekmez. Android 8 ve üstü ister.
+Jarvis'in kendi Android uygulaması var: aynı kadran; ortada Jarvis'in reaktörü, Friday'in çiçeği, Ultron'un dünyası. Tek başına çalışır, bilgisayarın açık olması gerekmez. Android 8 ve üstü ister.
 
 **Kurma:** Sohbetin altındaki "Telefona kur" düğmesine bas ya da "Jarvis'i telefonuma kur" de.
-1. Telefonda Ayarlar > Telefon hakkında > "Yapı numarası"na 7 kez dokun. Sonra Geliştirici seçenekleri > "USB hata ayıklama"yı aç.
-2. Telefonu kabloyla tak, telefonda çıkan soruya izin ver.
-3. "Telefona indir ve kur"a bas. Tarayıcı açılmaz, uygulama doğrudan kurulur ve açılır.
-4. İstersen "Gemini anahtarımı da aktar"a bas, telefonda "Kullan"ı seç. Aktarmazsan uygulama anahtarı ilk açılışta sorar.
+1. Telefonun kamerasını çıkan QR koda tut, bağlantıya dokun. Uygulama iner. Kablo gerekmez.
+2. İnen dosyayı aç. Android "Bu kaynaktan izin ver" diye sorar, açıp Yükle'ye bas.
+3. Uygulamada adını yaz. Anahtar için "QR kodla al"a bas, bilgisayarda "Anahtar kodunu göster"e basıp o kodu okut. Kod ağdan geçmez ve bir dakika sonra gizlenir; kimseye gösterme.
 
-Bilgisayarı olmayan biri `jarvis-telefon.apk` dosyasını GitHub'daki sürüm sayfasından indirip açabilir; Android o zaman "bilinmeyen uygulama" izni sorar.
+Bilgisayarı olmayan biri `jarvis-telefon.apk` dosyasını GitHub'daki sürüm sayfasından indirip açabilir. Telefon kabloyla takılıysa pencerede "Kabloyla kur" da çıkar.
 
 **Kullanma:** Ortadaki reaktöre dokun ve konuş. Uygulama açar, YouTube'da ve haritada arar, alarm ve sayaç kurar, feneri yakar, sesi ayarlar, haberleri ve havayı söyler, fotoğraftaki soruyu çözer. Mesajı hazırlar ama göndermeyi, numarayı çevirir ama aramayı sana bırakır.
 "Ekranı izle" deyince Android izin sorar; sonra ekranını sürekli izler, video durunca yorumunu söyler. Bildirimdeki "Durdur" bırakır. Videonun sesini ancak hoparlörden çalıyorsa ve mikrofon açıksa duyar.
+
+**Bilgisayara bağlama:** Bilgisayardaki Jarvis'te üstteki "Telefon"a bas, uygulamada kadrandaki "Bilgisayar"a dokun, kodu okut. Bir kez yeter. Sonra telefona "bilgisayarımda YouTube'u aç" diyebilir, fareyi ve sesi telefondan yönetebilirsin. İkisi aynı Wi-Fi'da ya da Bluetooth ağında, Jarvis de bilgisayarda açık olmalı. Bu bağlantı şifresizdir, yalnız kendi ev ağında kullan; "Bağlantıyı sil" ya da bilgisayardaki "Yeni kod" keser.
+
+**Ses kısık gelirse:** uygulamada Ayarlar > Ses yüksekliği.
 
 Sesin, izin verirsen kameran ve ekranın yanıt için Google Gemini'ye gider. Ücretsiz anahtarda Google bunları ürünlerini geliştirmek için kullanabilir. Şifre ve banka ekranında izlemeyi durdur. Anahtarın telefonda şifreli durur.
 
@@ -454,7 +457,9 @@ Kalkınca kilitlemesini istemezsen "yüzüm kaybolunca kilitleme" de. Kamera ba�
 
 ## İzinler ve güncelleme
 
-"İzinler" deyince neye izin verdiğini görür, değiştirirsin. "Güncelle" deyince yeni sürüm varsa sorar, dosyayı doğrular, eskisini yedekleyip kurar.
+"İzinler" deyince neye izin verdiğini görür, değiştirirsin. Yeni sürüm çıkınca Jarvis kendisi haber verir: bilgisayarda açılışta ve açık kaldıkça dört saatte bir bakar, bildirim ve "Güncelle" düğmesi çıkar. Basınca dosyayı indirir, doğrular, eskisini yedekleyip kurar ve kendini yeniden açar. "Güncelle" demen de olur.
+
+Telefonda yaklaşık altı saatte bir ve her açılışta bakar; "Jarvis güncellemesi geldi" bildirimi gelir, "Güncelle"ye basınca kurulur. İlk seferde Android "Bu kaynaktan izin ver" diye sorar. Bildirime izin vermediysen haberi uygulamayı açınca görürsün. Sen basmadan hiçbir şey kurulmaz.
 
 ## Özel sohbet
 
@@ -487,7 +492,7 @@ bilgisayarda kalır. Siteler her zaman Chrome'da açılır, Edge hiç kullanılm
 
 1. GitHub'da bir depo aç, adını `jarvis/about.py` içindeki `REPO` satırına yaz (`hesap/depo`).
 2. Her yeni sürümde aynı dosyadaki `VERSION` sayısını büyüt, `python yayin.py` çalıştır. Paketin içinde anahtar ya da kişisel bilgi kalıbı görürse durur.
-3. GitHub'da **Releases > Draft a new release**: etiket `v` ve sürüm (örneğin `v1.0.2`), dosya `yayin/jarvis-1.0.2.zip`. Öteki Jarvis'ler açılışta bunu görür ve haber verir.
+3. GitHub'da **Releases > Draft a new release**: etiket `v` ve sürüm (örneğin `v1.0.3`), dosyalar `yayin/jarvis-1.0.3.zip` ve `yayin/jarvis-telefon.apk`. Herkesteki Jarvis bunu görür ve güncelleme bildirimi çıkarır. Telefon uygulaması aynı sürümle `jarvis.android.derle` ile derlenmiş olmalı.
 
 ## Lisans
 

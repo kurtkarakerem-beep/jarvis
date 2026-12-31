@@ -3,6 +3,7 @@ import hashlib
 import os
 import sys
 import threading
+import time
 import traceback
 
 from jarvis.store import DATA
@@ -93,12 +94,16 @@ def main() -> int:
         threading.Thread(target=core.set_waking, args=(True,), daemon=True, name="uyandirma").start()
 
     def news():
-        try:
-            words = core.look_update(ask=False) if REPO else ""
-            if words.startswith("Yeni"):
-                core.reply(words)
-        except tools.ToolError as e:
-            print(e)
+        first = True
+        while REPO:                           # açık kaldıkça da bakar; sonrakilerde konuşmaz, bildirim gösterir
+            try:
+                words = core.look_update(ask=False)
+                if first and words.startswith("Yeni"):
+                    core.reply(words)
+            except tools.ToolError as e:
+                print(e)
+            first = False
+            time.sleep(4 * 3600)
     threading.Thread(target=news, daemon=True, name="guncelleme").start()
     code = app.exec()
     pulse.stop()

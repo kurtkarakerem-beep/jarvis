@@ -1,9 +1,11 @@
 """Yayın paketini hazırlar:  python yayin.py   ->  yayin/jarvis-<sürüm>.zip
 
-Paketi GitHub'da "Releases" bölümüne v<sürüm> etiketiyle yükle; öteki Jarvis'ler onu bulur.
+Zip'i ve yanındaki jarvis-telefon.apk'yı GitHub'da "Releases" bölümüne v<sürüm> etiketiyle yükle; bilgisayardaki ve telefondaki Jarvis'ler onu bulur.
+Eski sürümün dosyalarını değiştirmek kimseye haber vermez: her güncellemede VERSION büyümeli.
 Pakete yalnız program dosyaları girer. İçinde anahtar ya da kişisel bilgi kalıbı görürse paketi yapmaz.
 """
 import re
+import shutil
 import sys
 import zipfile
 from pathlib import Path
@@ -54,8 +56,19 @@ def build(root=ROOT, out=None) -> Path:
     return target
 
 
+def phone(root=ROOT) -> Path:
+    """Telefon uygulaması aynı sürüm sayısını taşımalı; yoksa telefonlar aynı güncellemeyi durmadan ister."""
+    apk = root / "jarvis" / "telefon.apk"
+    with zipfile.ZipFile(apk) as z:
+        if f'SURUM = "{VERSION}"' not in z.read("assets/veri.js").decode("utf-8"):
+            raise SystemExit("Telefon uygulaması eski sürümde. Önce jarvis.android.derle ile yeniden derle.")
+    return apk
+
+
 if __name__ == "__main__":
+    app = phone()
     made = build()
+    shutil.copy(app, made.parent / "jarvis-telefon.apk")
     print(f"Hazır: {made} ({made.stat().st_size / 1e6:.1f} MB)")
     if not REPO:
         print("Not: jarvis/about.py içindeki REPO boş. GitHub adresini oraya yazmadan yayınlarsan öteki Jarvis'ler güncelleme bulamaz.")
