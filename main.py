@@ -81,6 +81,9 @@ def main() -> int:
         except OSError as e:
             print("Telefon bağlantısı açılamadı:", e)
     core.droid.start()
+    core.inbox.start()
+    if core.brain.ready:
+        core.board.resume()
     if core.settings["tanisildi"]:        # ilk açılışta önce adı sorulur
         core.greet()
     core.timers.restore()

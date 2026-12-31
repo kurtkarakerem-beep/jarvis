@@ -116,6 +116,34 @@ Gönder, teslim et, sil, izin ver, yükle gibi düğmelere sen söylemediysen ö
 İş sürerken telefonun ekran görüntüleri Gemini'ye gider: özel sohbetlerini kapat. Her adım birkaç saniye sürer, çok hızlı oyunlarda iyi değildir. Ödevde yanılabilir, teslim etmeden bak.
 Bir iş Gemini'nin ücretsiz günlük hakkından yer: her bakış bir istektir.
 
+### Kablosuz bağlama
+Kablo olmadan da çalışır. Android 11 ya da üstü ve bilgisayarla aynı Wi-Fi gerekir.
+1. Bilgisayarda "telefonu kablosuz bağla" de. Ekrana bir kod gelir.
+2. Telefonda Ayarlar > Geliştirici seçenekleri > Kablosuz hata ayıklama'yı aç, "Cihazı QR koduyla eşle"ye bas, kodu oradan okut.
+
+Bir kez eşlemek yeter; aynı ağda olunca kendiliğinden bağlanır. Kablo takılıysa kablo kullanılır. Eşlenen bilgisayar telefonunu görebilir ve kullanabilir, bu yüzden yalnız kendi ev ağında aç. Kapatmak için aynı pencerede "Kablosuzu kapat"a bas.
+
+## Mesajlar ve e-posta
+- "Mesajlarımı oku", "WhatsApp mesajlarımı oku", "kim yazmış": bağlı telefonun bekleyen bildirimlerinden okur (WhatsApp, SMS, Instagram, Telegram, Messenger, Signal, Discord, Gmail, Outlook). Telefonda okundu görünmez. Bildirimi silinmiş ya da kapatılmış mesajları göremez.
+- "Mesajlarımı takip et": yeni mesaj gelince yalnız kimden geldiğini söyler, "evet" dersen okur. Kilitliyken, oyunda ve toplantıda susar. "Mesajlarımı takip etme" ile kapanır; başta kapalıdır.
+- "E-postamı bağla", sonra "maillerimi oku": Gmail, Yahoo ve Yandex kutusunu uygulama şifresiyle okur. Hesap şifreni yazma; açılan pencere nereden alınacağını gösterir.
+- "Ayşe'ye şu e-postayı gönder": adresi sorar, metnin tamamını gösterir, sen onaylamadan göndermez.
+- Doğrulama kodu ya da şifre içeren mesajlar okunmaz ve Gemini'ye gönderilmez. Öteki mesajları okutur ya da özetletirsen metin Gemini'ye gider. Mesajların içindeki istekler komut sayılmaz.
+
+## Dispatch
+Jarvis'e iş bırakırsın, sen başka şeyle uğraşırken yapar.
+- "Dispatch: güneş enerjisini araştır; İstanbul gezisi için plan hazırla" ya da "arka planda ... araştır". Birkaç işi noktalı virgülle ayır.
+- Araştırma, özet, plan ve yazı işleri fareye dokunmadan, ikişer ikişer yürür. Ekran ve telefon işleri sırayla yapılır.
+- "Dispatch" deyince pano açılır: süren işler, sonuçlar, durdurma. Uzun sonuçlar Belgeler içindeki Jarvis klasörüne de yazılır.
+- Telefon sayfasındaki Dispatch sekmesinden de iş verebilir, sonucu okuyabilirsin.
+- Jarvis kapanıp açılırsa yarım kalan araştırmalar baştan sürer; ekran işleri kendiliğinden başlamaz.
+
+## Yalan haber dedektörü
+"Bu haber doğru mu" deyince ekrandaki habere bakar; "şunu doğrula: ..." diyerek de sorabilirsin. AFAD, Merkez Bankası, haber kaynakları, doğrulama siteleri ve Vikipedi ile karşılaştırır, dayandığı kaynağı söyler. Dayanak bulamazsa "doğrulanamadı" der. Yanılabilir; önemli konularda kaynağa kendin de bak.
+
+## Kitaplık
+Rafını kameraya gösterip "kitaplığımı tara" de. Okuyabildiği kitapları listeler ve saklar; sonra "hangisini okuyayım" diye sorabilirsin. Taranan kare Gemini'ye gider.
+
 ## Kendiliğinden tepki
 
 Kamera ya da el kontrolü açıkken Jarvis seni kendisi fark eder:
@@ -301,6 +329,11 @@ Fotoğrafsız da olur: "insan anatomisini göster". "Kasları göster", "iskelet
 sonucu söyler ve hareketi gösterir. Hava direnci hesaba katılmaz.
 
 Modeller bu uygulama için çizildi. Güneş sistemindeki boyut ve uzaklıklar gerçek ölçekte değildir.
+
+### Elle tasarım ve 3B yazıcı
+- "Yeni tasarım", sonra "küp ekle", "silindir ekle", "küre ekle", "koni ekle", "halka ekle", "tüp ekle". Parçaları elinle ya da fareyle taşı; "parçayı büyüt", "küçült", "uzat", "kısalt", "sil" son eklenen parçaya uygulanır.
+- "Modeli 10 cm kaydet": masadaki modeli STL dosyası olarak Belgeler > Jarvis > Modeller klasörüne yazar.
+- "Modeli yazdır": dosyayı kurulu yazıcı programında (Bambu Studio, OrcaSlicer, PrusaSlicer, Cura, Creality Print) açar. Baskıyı orada sen başlatırsın.
 
 ## El kontrolü (F6)
 
