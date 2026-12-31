@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src wss://generativelanguage.googleapis.com https://geocoding-api.open-meteo.com https://api.open-meteo.com; frame-src 'none'; object-src 'none'">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/simge.png">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="theme-color" content="#01050b">
+<title>Jarvis</title>
+<style>
+:root { --ana:#2fa8ff; --vurgu:#4df3ee; --zemin:#01050b; --kart:#051320; --cizgi:#12405e; --yazi:#e8f8ff; --soluk:#84b3ca; }
+* { box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent; }
+[hidden] { display:none !important; }
+html, body { height:100%; } body { height:100dvh; }
+body { background:radial-gradient(120% 70% at 50% 34%, color-mix(in srgb, var(--ana) 16%, var(--zemin)), var(--zemin) 72%); color:var(--yazi); font:16px/1.45 Bahnschrift, "Roboto Condensed", Roboto, system-ui, sans-serif;
+  display:flex; flex-direction:column; overflow:hidden; user-select:none; -webkit-user-select:none; }
+button { font:inherit; color:var(--yazi); background:color-mix(in srgb, var(--ana) 9%, var(--kart)); border:1px solid var(--cizgi); min-height:44px; padding:8px 14px; }
+button:active { background:var(--cizgi); }
+button.dolu { background:var(--ana); border-color:var(--ana); color:var(--zemin); font-weight:600; }
+:is(button,input,textarea):focus-visible { outline:2px solid var(--vurgu); outline-offset:1px; }
+input, textarea { font:inherit; color:var(--yazi); background:var(--kart); border:1px solid var(--cizgi); padding:10px 12px; width:100%; min-width:0; border-radius:0; }
+::placeholder { color:var(--soluk); }
+header { display:flex; align-items:center; gap:10px; padding:8px 14px 4px; }
+header img { width:42px; height:42px; }
+#ad { font-size:25px; line-height:1; }
+#durum { color:var(--ana); font-size:14px; flex:1; min-width:0; }
+header button { border:0; background:none; padding:8px 0 8px 10px; color:var(--soluk); }
+#kisiler { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:4px 14px; }
+#kisiler button { min-height:40px; clip-path:polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); color:var(--r); border-color:color-mix(in srgb, var(--r) 35%, transparent); background:color-mix(in srgb, var(--r) 9%, transparent); }
+#kisiler button.on { background:color-mix(in srgb, var(--r) 30%, transparent); border-color:var(--r); color:var(--yazi); }
+#sahne { position:relative; flex:1 1 52%; min-height:190px; }
+#sahne canvas { position:absolute; inset:0; width:100%; height:100%; }
+#goz { position:absolute; right:10px; bottom:6px; width:86px; border:1px solid var(--ana); transform:scaleX(-1); }
+#goz.arka { transform:none; }
+#altyazi { min-height:48px; max-height:92px; overflow:hidden; padding:0 18px; text-align:center; font-size:18px; line-height:1.3; display:flex; align-items:center; justify-content:center; }
+#sohbet { flex:1 1 24%; min-height:70px; overflow-y:auto; margin:4px 14px 0; padding:10px 12px; background:color-mix(in srgb, var(--kart) 80%, transparent); overscroll-behavior:contain; user-select:text; -webkit-user-select:text;
+  border:solid var(--cizgi); border-width:1px 0; }
+#sohbet b { display:block; font-size:13px; font-weight:600; color:var(--ana); }
+#sohbet .sen b { color:var(--soluk); }
+#sohbet p { margin-bottom:9px; overflow-wrap:anywhere; white-space:pre-wrap; }
+#sohbet .bilgi { color:var(--soluk); font-size:14px; }
+#sohbet img { max-width:55%; display:block; margin-bottom:9px; }
+#yaz { display:flex; gap:8px; padding:8px 14px 10px; }
+#yaz input { flex:1; }
+.klavye #sahne { flex:0 0 0; min-height:0; overflow:hidden; } .klavye #kisiler, .klavye #altyazi { display:none; }
+.perde { position:fixed; inset:0; background:var(--zemin); overflow-y:auto; padding:18px 18px 28px; display:flex; flex-direction:column; gap:12px; z-index:2; }
+.perde h2 { font-weight:500; font-size:26px; }
+.perde label { display:block; color:var(--soluk); font-size:15px; }
+.perde label input, .perde label textarea { margin-top:5px; }
+.perde .sira { display:flex; gap:8px; } .perde .sira button { flex:1; }
+.perde .soluk { color:var(--soluk); font-size:15px; }
+.perde .uyari { color:#ffb35c; min-height:1.4em; }
+.perde section { border-top:1px solid var(--cizgi); padding-top:12px; display:flex; flex-direction:column; gap:10px; }
+input[type=range] { padding:0; border:0; background:none; accent-color:var(--ana); height:44px; }
+#tara video { width:100%; aspect-ratio:1; object-fit:cover; border:2px solid var(--ana); background:#000; }
+#pcpad { flex:1 0 150px; border:1px solid var(--cizgi); background:var(--kart); touch-action:none; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--soluk); padding:14px; }
+#pcsoz { flex:1 1 90px; min-height:80px; overflow-y:auto; } #pcsoz p { margin-bottom:8px; overflow-wrap:anywhere; } #pcsoz b { display:block; font-size:13px; color:var(--ana); }
+#pcyaz { display:flex; gap:8px; }
+#yeni { margin:0 12px 6px; padding:10px 12px; border:1px solid var(--ana); background:var(--kart); display:flex; align-items:center; gap:10px; } #yeni[hidden] { display:none; }
+#yeni div { flex:1; min-width:0; } #yeni p { margin:0; font-size:14px; color:var(--soluk); max-height:4.2em; overflow:hidden; white-space:pre-line; } #yeni button { flex:none; }
+#davet { width:min(62vw,230px); align-self:center; image-rendering:pixelated; }
+#gelen { justify-content:flex-end; background:color-mix(in srgb, var(--zemin) 82%, transparent); }
+#gelen div { background:var(--kart); border:1px solid var(--ana); padding:18px; display:flex; flex-direction:column; gap:12px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="img/logo.webp" alt="">
+  <div id="ad">Jarvis</div>
+  <div id="durum" role="status">Hazırım</div>
+  <button id="ayar">Ayarlar</button>
+</header>
+<div id="yeni" role="status" hidden><div><b id="yenibas"></b><p id="yenisoz"></p></div><button id="yenisonra">Sonra</button><button id="yenial" class="dolu">Güncelle</button></div>
+<div id="kisiler"></div>
+<div id="sahne"><canvas id="kadran" role="button" aria-label="Mikrofonu aç ya da kapat"></canvas><video id="goz" autoplay playsinline muted hidden></video></div>
+<div id="altyazi"></div>
+<div id="sohbet" aria-live="polite"></div>
+<form id="yaz">
+  <input id="yazi" autocomplete="off" enterkeyhint="send" placeholder="Ne yapayım?" aria-label="Yazı">
+  <button class="dolu">Gönder</button>
+</form>
+<input id="foto" type="file" accept="image/*" hidden>
+
+<div class="perde" id="kur" hidden>
+  <h2 id="kurbas">Tanışalım</h2>
+  <label>Adın<input id="isim" autocomplete="off" maxlength="30"></label>
+  <label>Sana nasıl sesleneyim? Boş bırakırsan adınla.<input id="hitap" autocomplete="off" maxlength="30"></label>
+  <label>Şehrin, hava durumu için<input id="sehir" autocomplete="off" maxlength="40"></label>
+  <section>
+    <label>Gemini anahtarın<input id="anahtar" type="password" autocomplete="off" placeholder="Anahtarı buraya yapıştır"></label>
+    <div class="sira"><button id="anahtaral">1. Anahtar al</button><button id="yapistir">2. Yapıştır</button></div>
+    <p class="soluk">Ücretsizdir. “Anahtar al” Google sayfasını açar: hesabınla gir, “Create API key”e bas ve kopyala. Buraya dönüp “Yapıştır”a bas.</p>
+    <button id="anahtarqr">Bilgisayarımdaki Jarvis'ten QR kodla al</button>
+    <p class="soluk">Konuşurken sesin, izin verirsen kameran ve ekranın yanıt için Google Gemini'ye gider. Ücretsiz anahtarda Google bunları ürünlerini geliştirmek için kullanabilir. <span id="saklama">Anahtar telefonunda şifreli kalır.</span></p>
+  </section>
+  <p class="uyari" id="kuruyari" role="alert"></p>
+  <button class="dolu" id="kaydet">Kaydet</button>
+  <button id="vazgec">Vazgeç</button>
+  <section id="ayarek">
+    <label>Ses yüksekliği<input id="yukseklik" type="range" min="1" max="6" step="0.5"></label>
+    <div class="sira"><button id="kamerayon">Ön kamera</button><button id="sil">Sohbeti sil</button></div>
+    <p class="soluk">Arkadaşına ver: telefonunun kamerasıyla bu kodu okutsun ya da bağlantıyı gönder.</p>
+    <img id="davet" src="img/davet.png" alt="Jarvis kurulum sayfasının QR kodu">
+    <button id="paylas" class="dolu">Arkadaşına gönder</button>
+    <p class="soluk">Hatırladıklarım</p>
+    <div id="hatira"></div>
+    <div class="sira" style="align-items:center"><span id="surum" style="flex:1"></span><button id="guncelbak">Güncellemeye bak</button></div>
+    <p class="soluk" id="guncelsoz" role="status"></p>
+    <p class="soluk" id="hakkinda"></p>
+  </section>
+</div>
+<div class="perde" id="tara" hidden>
+  <h2 id="tarabas">Bilgisayara bağlan</h2>
+  <video id="taragoz" autoplay playsinline muted></video>
+  <p id="taranot" role="status"></p>
+  <p class="soluk">Bilgisayarda Jarvis açık olmalı. Bilgisayara bağlanmak için telefon aynı Wi-Fi'da ya da Bluetooth ağında olmalı. Görüntü telefondan çıkmaz.</p>
+  <button id="taravaz">Vazgeç</button>
+</div>
+<div class="perde" id="pc" hidden>
+  <h2>Bilgisayar</h2>
+  <p id="pcdurum" class="soluk" role="status"></p>
+  <div id="pcpad">Fare: parmağını sürükle, dokununca tıklar. Basılı tut: sağ tık. İki parmak: kaydırır.</div>
+  <div class="sira"><button data-y="sesi kıs">Sesi kıs</button><button data-y="sesi aç">Sesi aç</button><button data-y="müziği durdur">Durdur</button></div>
+  <div id="pcsoz" aria-live="polite"></div>
+  <form id="pcyaz"><input id="pcyazi" autocomplete="off" enterkeyhint="send" placeholder="Bilgisayarda ne yapayım?" aria-label="Bilgisayara yaz"><button class="dolu">Gönder</button></form>
+  <div class="sira"><button id="pcyeni">Yeni kod okut</button><button id="pckes">Bağlantıyı sil</button></div>
+  <button id="pckapat">Geri</button>
+</div>
+<div class="perde" id="gelen" hidden><div>
+  <p>Bilgisayarındaki Jarvis bu telefona Gemini anahtarını gönderdi. Sen istediysen kullan.</p>
+  <div class="sira" style="all:unset;display:flex;gap:8px"><button id="gelenyok" style="flex:1">Kullanma</button><button id="gelenal" class="dolu" style="flex:1">Kullan</button></div>
+</div></div>
+<script src="veri.js"></script>
+<script src="kadran.js"></script>
+<script src="karekod.js"></script>
+<script src="canli.js"></script>
+<script src="tarayici.js"></script>
+<script src="uygulama.js"></script>
+<script src="bilgisayar.js"></script>
+</body>
+</html>

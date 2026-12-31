@@ -1,0 +1,1 @@
+{"name": "Jarvis", "short_name": "Jarvis", "lang": "tr", "start_url": "./", "display": "standalone", "background_color": "#01050b", "theme_color": "#01050b", "icons": [{"src": "img/simge.png", "sizes": "512x512", "type": "image/png"}]}
