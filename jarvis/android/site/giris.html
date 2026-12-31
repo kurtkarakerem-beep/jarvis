@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Jarvis'i kur</title>
+<meta name="description" content="Türkçe konuşan yardımcı. Telefonuna ya da bilgisayarına ücretsiz kur.">
+<meta property="og:title" content="Jarvis'i kur">
+<meta property="og:description" content="Türkçe konuşan yardımcı. Telefonuna ya da bilgisayarına ücretsiz kur.">
+<meta property="og:image" content="@SITE@logo.png">
+<link rel="icon" href="logo.png">
+<style>
+:root { color-scheme:dark; --ana:#2fa8ff; --vurgu:#4df3ee; --zemin:#01050b; --kart:#051320; --cizgi:#12405e; --yazi:#e8f8ff; --soluk:#9cc4d8; }
+* { box-sizing:border-box; min-width:0; }
+[hidden] { display:none !important; }
+body { margin:0; color:var(--yazi); font:17px/1.55 Bahnschrift, "Roboto Condensed", Roboto, system-ui, sans-serif; background:radial-gradient(90% 60% at 50% 0, #07294a, var(--zemin) 75%) var(--zemin); min-height:100vh; }
+main { max-width:1040px; margin:auto; padding:20px max(18px, 4vw) 48px; }
+.bas { display:grid; justify-items:center; text-align:center; }
+.bas img { width:min(62vw, 300px); height:auto; }
+h1 { font-size:clamp(38px, 9vw, 56px); font-weight:500; line-height:1.05; margin:0; }
+.bas p { margin:8px 0 0; color:var(--soluk); max-width:44ch; }
+.iki { display:grid; gap:20px; margin-top:28px; grid-template-columns:minmax(0,1fr); align-items:start; }
+section { background:var(--kart); border:1px solid var(--cizgi); padding:22px 20px; }
+h2 { font-size:27px; font-weight:500; margin:0 0 4px; line-height:1.15; }
+section > p { margin:0 0 16px; color:var(--soluk); }
+a { color:var(--vurgu); }
+a.dugme { display:flex; align-items:center; justify-content:center; min-height:58px; padding:10px 18px; background:var(--ana); color:var(--zemin); font-size:20px; font-weight:600; text-decoration:none; text-align:center; clip-path:polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)); }
+ol + a.dugme { margin-top:18px; }
+a.dugme.ikinci { background:var(--cizgi); color:var(--yazi); min-height:50px; font-size:17px; font-weight:500; }
+a:focus-visible, summary:focus-visible { outline:3px solid var(--vurgu); outline-offset:2px; }
+ol { padding-left:1.3em; margin:18px 0 0; } li { margin-bottom:9px; } li::marker { color:var(--ana); font-weight:600; }
+#iniyor { margin:14px 0 0; color:var(--vurgu); }
+.kod { display:grid; grid-template-columns:150px minmax(0,1fr); gap:16px; align-items:center; margin-bottom:16px; } .kod img { width:150px; height:150px; image-rendering:pixelated; } .kod p { margin:0; }
+details { margin-top:16px; border-top:1px solid var(--cizgi); padding-top:12px; } summary { cursor:pointer; min-height:32px; } details p { color:var(--soluk); margin:8px 0 0; }
+footer { margin-top:28px; color:var(--soluk); font-size:15px; } footer p { margin:0 0 6px; }
+@media (min-width:820px) { .iki { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+</style>
+</head>
+<body>
+<main>
+  <div class="bas">
+    <img src="uygulama/img/jarvis-0.webp" width="300" height="300" alt="">
+    <h1>Jarvis</h1>
+    <p>Türkçe konuşan yardımcın. Ücretsiz ve reklamsız.</p>
+  </div>
+  <div class="iki">
+    <section id="telefon">
+      <h2>Telefon için Jarvis</h2>
+      <p>Tek başına çalışır. Bilgisayar ve kablo gerekmez.</p>
+      <div class="kod" id="kod" hidden><img src="kod.png" alt="Bu sayfayı telefonda açan QR kod"><p>Telefonunun kamerasını bu koda tut, çıkan bağlantıya dokun.</p></div>
+      <div id="android">
+        <a class="dugme" id="indir" href="https://github.com/@REPO@/releases/latest/download/jarvis-telefon.apk">Telefona indir</a>
+        <p id="iniyor" role="status" hidden>İndirme başladı. Başlamadıysa düğmeye bas.</p>
+        <ol>
+          <li>İnen <b>jarvis-telefon.apk</b> dosyasını aç. Tarayıcı sorarsa “Yine de indir”e bas.</li>
+          <li>Telefon ilk seferde izin ister, çünkü uygulama Google Play'den gelmiyor. “Bu kaynaktan izin ver”i aç, geri dön.</li>
+          <li><b>Yükle</b>'ye, sonra <b>Aç</b>'a bas. Adını yaz, konuşmaya başla.</li>
+        </ol>
+      </div>
+      <div id="iphone" hidden>
+        <a class="dugme" href="uygulama/">iPhone'da Jarvis'i aç</a>
+        <ol>
+          <li>Üstteki düğmeyle Jarvis'i Safari'de aç.</li>
+          <li>Paylaş düğmesine, sonra <b>Ana Ekrana Ekle</b>'ye bas. Paylaş görünmüyorsa üç noktanın içindedir.</li>
+          <li>Ana ekranındaki Jarvis simgesini aç. Adını ve anahtarını orada gir, mikrofona izin ver.</li>
+        </ol>
+      </div>
+      <a class="dugme ikinci" id="kurmadan" href="uygulama/">Kurmadan tarayıcıda dene</a>
+      <details>
+        <summary>Kurmakla tarayıcıda açmak arasında ne fark var?</summary>
+        <p>Tarayıcıda konuşur, yazışır, kamerayla görür, fotoğrafa ve havaya bakar. Uygulama açma, alarm kurma, feneri yakma, ekranı birlikte izleme ve bilgisayara bağlanma yalnız Android uygulamasında var.</p>
+      </details>
+    </section>
+    <section id="bilgisayar">
+      <h2>Bilgisayar için Jarvis</h2>
+      <p>Windows 10 ya da 11 (64 bit). 3 GB boş yer ister.</p>
+      <a class="dugme" id="zip" href="https://github.com/@REPO@/releases/latest/download/jarvis-bilgisayar.zip">Bilgisayara indir</a>
+      <ol>
+        <li>İnen zip dosyasına sağ tıkla, <b>Tümünü ayıkla</b> de.</li>
+        <li><b>BASLAT</b> dosyasına çift tıkla. Windows sorarsa Ek bilgi, sonra Yine de çalıştır.</li>
+        <li>Gerekenleri kendisi indirir, 5-20 dakika sürebilir. Sonra masaüstündeki Jarvis simgesiyle açarsın.</li>
+      </ol>
+      <details>
+        <summary>Mac'te çalışır mı?</summary>
+        <p>Apple çipli Mac'ler için deneme sürümü aynı zip'in içinde: BASLAT.command dosyasını aç. Gerçek bir Mac'te henüz denenmedi.</p>
+      </details>
+    </section>
+  </div>
+  <footer>
+    <p>Sohbet için herkes kendi ücretsiz Gemini anahtarını alır; Jarvis ilk açılışta yolu gösterir. Konuştukların yanıt için Google Gemini'ye gider.</p>
+    <p>Geliştiriciler: @YAPAN@. İlham kaynağı: Alp Ünlü. Hayran projesidir, Marvel ile bağı yoktur. <a href="https://github.com/@REPO@">Kaynak kodu</a></p>
+  </footer>
+</main>
+<script src="giris.js"></script>
+</body>
+</html>
