@@ -1,0 +1,411 @@
+package com.kurtkara.jarvis;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.media.projection.MediaProjectionManager;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.provider.AlarmClock;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.security.KeyStore;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+/** Jarvis'in telefondaki penceresi. Arayüz uygulamanın içindeki sayfadır; dışarıdan sayfa yüklenmez. */
+public class Ana extends Activity {
+    static final String YER = "https://jarvis.local/";
+    static Ana acik;                       // Izle hizmeti kareleri buraya verir
+    private WebView web;
+    private SharedPreferences defter;
+    private PermissionRequest bekleyen;
+    private ValueCallback<Uri[]> dosya;
+    private String gelen;                  // bilgisayardan kabloyla gelen anahtar; kullanıcı onaylayana kadar kullanılmaz
+    private boolean hazir;
+
+    @Override
+    protected void onCreate(Bundle eski) {
+        super.onCreate(eski);
+        acik = this;
+        defter = getSharedPreferences("jarvis", MODE_PRIVATE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        FrameLayout kutu = new FrameLayout(this);
+        kutu.setBackgroundColor(Color.rgb(1, 5, 11));
+        web = new WebView(this);
+        web.setBackgroundColor(Color.rgb(1, 5, 11));
+        kutu.addView(web);
+        setContentView(kutu);
+        kutu.setOnApplyWindowInsetsListener((v, i) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets p = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(p.left, p.top, p.right, p.bottom);
+                return WindowInsets.CONSUMED;
+            }
+            v.setPadding(i.getSystemWindowInsetLeft(), i.getSystemWindowInsetTop(), i.getSystemWindowInsetRight(), i.getSystemWindowInsetBottom());
+            return i.consumeSystemWindowInsets();
+        });
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setTextZoom(100);
+        web.addJavascriptInterface(new Kopru(), "Telefon");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return r.getUrl().toString().startsWith(YER) ? parca(r.getUrl().getPath()) : null;
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                if (!r.getUrl().toString().startsWith(YER)) ac(new Intent(Intent.ACTION_VIEW, r.getUrl()));      // dış adres köprüye ulaşamaz
+                return !r.getUrl().toString().startsWith(YER);
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String adres) {
+                hazir = true;
+                if (gelen != null) soyle("gelenAnahtar()");
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest r) {
+                runOnUiThread(() -> izin(r));
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cevap, FileChooserParams p) {
+                if (dosya != null) dosya.onReceiveValue(null);
+                dosya = cevap;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), 2);
+                } catch (RuntimeException e) {
+                    dosya = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        al(getIntent());
+        web.loadUrl(YER + "index.html");
+    }
+
+    /** Uygulamanın içindeki dosya. */
+    private WebResourceResponse parca(String yol) {
+        String ad = yol == null || yol.length() < 2 ? "index.html" : yol.substring(1);
+        String tur = ad.endsWith(".html") ? "text/html" : ad.endsWith(".js") ? "text/javascript" : ad.endsWith(".webp") ? "image/webp" : ad.endsWith(".png") ? "image/png" : "application/octet-stream";
+        try {
+            if (ad.contains("..")) throw new IOException();
+            return new WebResourceResponse(tur, "utf-8", getAssets().open(ad));
+        } catch (IOException e) {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Yok", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
+        }
+    }
+
+    private void izin(PermissionRequest r) {
+        if (!"https".equals(r.getOrigin().getScheme()) || !"jarvis.local".equals(r.getOrigin().getHost())) {
+            r.deny();
+            return;
+        }
+        List<String> eksik = new ArrayList<>();
+        for (String k : r.getResources()) {
+            String ad = k.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE) ? Manifest.permission.RECORD_AUDIO : k.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE) ? Manifest.permission.CAMERA : null;
+            if (ad == null) {
+                r.deny();
+                return;
+            }
+            if (checkSelfPermission(ad) != PackageManager.PERMISSION_GRANTED) eksik.add(ad);
+        }
+        if (eksik.isEmpty()) {
+            r.grant(r.getResources());
+            return;
+        }
+        if (bekleyen != null) bekleyen.deny();
+        bekleyen = r;
+        requestPermissions(eksik.toArray(new String[0]), 1);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int no, String[] adlar, int[] cevap) {
+        if (no != 1 || bekleyen == null) return;
+        boolean tamam = cevap.length > 0;
+        for (int c : cevap) tamam &= c == PackageManager.PERMISSION_GRANTED;
+        PermissionRequest r = bekleyen;
+        bekleyen = null;
+        if (tamam) r.grant(r.getResources());
+        else r.deny();
+    }
+
+    @Override
+    protected void onActivityResult(int no, int sonuc, Intent veri) {
+        super.onActivityResult(no, sonuc, veri);
+        if (no == 2 && dosya != null) {
+            dosya.onReceiveValue(sonuc == RESULT_OK && veri != null && veri.getData() != null ? new Uri[]{veri.getData()} : null);
+            dosya = null;
+        } else if (no == 3) {
+            if (sonuc != RESULT_OK || veri == null) {
+                soyle("izleBitti()");
+                return;
+            }
+            Intent i = new Intent(this, Izle.class).putExtra("kod", sonuc).putExtra("izin", veri)
+                    .putExtra("ses", checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
+            startForegroundService(i);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        al(i);
+    }
+
+    private void al(Intent i) {
+        String k = i == null ? null : i.getStringExtra("anahtar");
+        if (k == null || !k.matches("[\\w.-]{20,200}")) return;
+        i.removeExtra("anahtar");
+        gelen = k;
+        if (hazir) soyle("gelenAnahtar()");
+    }
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("geri()", v -> {
+            if (!"true".equals(v)) moveTaskToBack(true);
+        });
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (acik == this) acik = null;
+        stopService(new Intent(this, Izle.class));
+        web.destroy();
+        super.onDestroy();
+    }
+
+    /** Sayfaya yalnız bu dosyalardaki sabit çağrılar gider. */
+    void soyle(String js) {
+        runOnUiThread(() -> web.evaluateJavascript(js, null));
+    }
+
+    private boolean ac(Intent i) {
+        try {
+            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static SecretKey kilit() throws Exception {
+        KeyStore k = KeyStore.getInstance("AndroidKeyStore");
+        k.load(null);
+        if (k.containsAlias("jarvis")) return (SecretKey) k.getKey("jarvis", null);
+        KeyGenerator g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        g.init(new KeyGenParameterSpec.Builder("jarvis", KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+        return g.generateKey();
+    }
+
+    private boolean sakla(String soz) {
+        try {
+            if (soz.isEmpty()) {
+                defter.edit().remove("anahtar").apply();
+                return true;
+            }
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.ENCRYPT_MODE, kilit());
+            defter.edit().putString("anahtar", Base64.encodeToString(c.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(c.doFinal(soz.getBytes("UTF-8")), Base64.NO_WRAP)).apply();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Sayfanın telefona yaptırabildikleri. Her biri kısa bir söz döner. */
+    class Kopru {
+        @JavascriptInterface
+        public String anahtar() {
+            String[] p = defter.getString("anahtar", "").split(":");
+            if (p.length != 2) return "";
+            try {
+                Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(Cipher.DECRYPT_MODE, kilit(), new GCMParameterSpec(128, Base64.decode(p[0], Base64.NO_WRAP)));
+                return new String(c.doFinal(Base64.decode(p[1], Base64.NO_WRAP)), "UTF-8");
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean anahtarYaz(String soz) {
+            return sakla(soz.trim());
+        }
+
+        @JavascriptInterface
+        public boolean gelenAl(boolean kullan) {
+            String k = gelen;
+            gelen = null;
+            return kullan && k != null && sakla(k);
+        }
+
+        @JavascriptInterface
+        public String uygulamalar() {
+            JSONArray l = new JSONArray();
+            PackageManager p = getPackageManager();
+            for (ResolveInfo r : p.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
+                try {
+                    l.put(new JSONObject().put("ad", r.loadLabel(p).toString()).put("paket", r.activityInfo.packageName));
+                } catch (Exception ignored) {
+                }
+            }
+            return l.toString();
+        }
+
+        @JavascriptInterface
+        public boolean uygulamaAc(String paket) {
+            Intent i = getPackageManager().getLaunchIntentForPackage(paket);
+            return i != null && ac(i);
+        }
+
+        @JavascriptInterface
+        public boolean adresAc(String adres) {
+            Uri u = Uri.parse(adres);
+            String t = String.valueOf(u.getScheme());
+            return (t.equals("https") || t.equals("http") || t.equals("geo") || t.equals("market")) && ac(new Intent(Intent.ACTION_VIEW, u));
+        }
+
+        @JavascriptInterface
+        public boolean ara(String numara) {          // yalnız çevirici açılır; aramayı kullanıcı başlatır
+            return ac(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", numara.replaceAll("[^0-9+*#]", ""), null)));
+        }
+
+        @JavascriptInterface
+        public boolean mesaj(String metin) {         // uygulamayı, kişiyi ve göndermeyi kullanıcı seçer
+            return ac(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, metin), "Nereden gönderelim?"));
+        }
+
+        @JavascriptInterface
+        public boolean alarm(int saat, int dakika, String ad) {
+            return ac(new Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, saat).putExtra(AlarmClock.EXTRA_MINUTES, dakika).putExtra(AlarmClock.EXTRA_MESSAGE, ad).putExtra(AlarmClock.EXTRA_SKIP_UI, true));
+        }
+
+        @JavascriptInterface
+        public boolean sayac(int saniye, String ad) {
+            return ac(new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, saniye).putExtra(AlarmClock.EXTRA_MESSAGE, ad).putExtra(AlarmClock.EXTRA_SKIP_UI, true));
+        }
+
+        @JavascriptInterface
+        public boolean fener(boolean yak) {
+            CameraManager k = getSystemService(CameraManager.class);
+            try {
+                for (String no : k.getCameraIdList()) {
+                    if (Boolean.TRUE.equals(k.getCameraCharacteristics(no).get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) {
+                        k.setTorchMode(no, yak);
+                        return true;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean ses(int yuzde) {
+            AudioManager a = getSystemService(AudioManager.class);
+            try {
+                a.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(a.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * Math.max(0, Math.min(100, yuzde)) / 100f), AudioManager.FLAG_SHOW_UI);
+                return true;
+            } catch (RuntimeException e) {           // rahatsız etme modu
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void muzik(String ne) {
+            int tus = ne.equals("sonraki") ? KeyEvent.KEYCODE_MEDIA_NEXT : ne.equals("onceki") ? KeyEvent.KEYCODE_MEDIA_PREVIOUS : KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+            AudioManager a = getSystemService(AudioManager.class);
+            a.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, tus));
+            a.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, tus));
+        }
+
+        @JavascriptInterface
+        public String durum() {
+            Intent p = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            android.app.ActivityManager.MemoryInfo b = new android.app.ActivityManager.MemoryInfo();
+            getSystemService(android.app.ActivityManager.class).getMemoryInfo(b);
+            android.os.StatFs d = new android.os.StatFs(getFilesDir().getPath());
+            Map<String, Object> m = new HashMap<>();
+            m.put("pil", p == null ? 0 : p.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / Math.max(1, p.getIntExtra(BatteryManager.EXTRA_SCALE, 100)));
+            m.put("sarj", p != null && p.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0);
+            m.put("bellek", Math.round(100 - 100.0 * b.availMem / Math.max(1, b.totalMem)));
+            m.put("disk", Math.round(100 - 100.0 * d.getAvailableBytes() / Math.max(1, d.getTotalBytes())));
+            m.put("model", Build.MODEL);
+            return new JSONObject(m).toString();
+        }
+
+        @JavascriptInterface
+        public void titre(int ms) {
+            getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(Math.max(1, Math.min(400, ms)), VibrationEffect.DEFAULT_AMPLITUDE));
+        }
+
+        @JavascriptInterface
+        public void izle(boolean baslat) {           // Android her seferinde kullanıcıya sorar
+            runOnUiThread(() -> {
+                if (!baslat) {
+                    stopService(new Intent(Ana.this, Izle.class));
+                    return;
+                }
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4);
+                }
+                startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(), 3);
+            });
+        }
+    }
+}

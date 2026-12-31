@@ -1,0 +1,114 @@
+"""Telefon uygulamasını derler: jarvis/telefon.apk. Yalnız geliştirene gerekir, kullananlar bunu çalıştırmaz.
+
+python -m jarvis.android.derle <araçlar> <iş klasörü> <imza klasörü> [sayfa]
+araçlar: içinde jdk, tools (Android build-tools) ve platform klasörleri. "sayfa" denirse yalnız sayfanın dosyaları hazırlanır.
+İmza klasörü saklanmalı ve paylaşılmamalı: güncellemeler aynı imzayı ister.
+"""
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPixmap
+
+from .. import about, logo, persona, reaktor
+
+HERE = Path(__file__).parent
+OUT = HERE.parent / "telefon.apk"
+
+
+def art(size, paint) -> QPixmap:
+    image = QPixmap(size, size)
+    image.fill(Qt.GlobalColor.transparent)
+    p = QPainter(image)
+    p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+    paint(p)
+    p.end()
+    return image
+
+
+def page(to: Path):
+    """Arayüzün dosyaları; renkler, tarzlar ve reaktör bilgisayardakinin aynısıdır."""
+    (to / "img").mkdir(parents=True)
+    for f in HERE.iterdir():
+        if f.suffix in (".js", ".html"):
+            shutil.copy(f, to)
+    who = {p.id: {k: getattr(p, k) for k in ("id", "name", "main", "accent", "bg", "card", "line", "text", "dim", "live", "style")} for p in persona.ALL.values()}
+    info = f"Geliştiriciler: {' ve '.join(about.MAKERS)}. İlham kaynağı: Alp Ünlü. Kod Claude Code ile yazıldı. Reklam yok, satılamaz."
+    (to / "veri.js").write_text("'use strict';\n" + "".join(f"const {k} = {json.dumps(v, ensure_ascii=False)};\n" for k, v in (
+        ("KISILER", who), ("INSAN", persona.HUMAN), ("KIMLIK", about.IDENTITY), ("HAKKINDA", info))), "utf-8")
+    for p in persona.ALL.values():
+        for n in range(reaktor.LAST + 1):
+            plate = reaktor.plate(n, 320, p)
+            image = art(640, lambda q: q.drawPixmap(QRectF(0, 0, 640, 640), plate, QRectF(plate.rect())))
+            if not image.save(str(to / "img" / f"{p.id}-{n}.webp"), "WEBP", 86):
+                sys.exit("WebP yazılamadı.")
+    logo.pixmap(192).save(str(to / "img" / "logo.webp"), "WEBP", 92)
+
+
+def look(res: Path):
+    """Simge, bildirim resmi ve pencere teması."""
+    for d in ("mipmap-xxxhdpi", "mipmap-anydpi-v26", "drawable-xxhdpi", "values"):
+        (res / d).mkdir(parents=True)
+    s = persona.ALL["jarvis"]
+    art(432, lambda p: logo.draw(p, 218, 220, 158, s)).save(str(res / "mipmap-xxxhdpi" / "simge_on.png"))
+
+    def mark(p):
+        p.translate(36, 36)
+        p.scale(34, 34)
+        p.fillPath(logo.body(), QColor("white"))
+    art(72, mark).save(str(res / "drawable-xxhdpi" / "bildirim.png"))
+    (res / "mipmap-anydpi-v26" / "simge.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">'
+        '<background android:drawable="@color/zemin"/><foreground android:drawable="@mipmap/simge_on"/></adaptive-icon>', "utf-8")
+    (res / "values" / "hepsi.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="zemin">#07172b</color><color name="koyu">#01050b</color>'
+        '<style name="Koyu" parent="@android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">@color/koyu</item><item name="android:statusBarColor">@color/koyu</item>'
+        '<item name="android:navigationBarColor">@color/koyu</item></style></resources>', "utf-8")
+
+
+def run(*args, env=None):
+    done = subprocess.run([str(a) for a in args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    if done.returncode:
+        sys.exit(f"{Path(str(args[0])).name} olmadı:\n{done.stdout[-3000:]}\n{done.stderr[-3000:]}")
+    return done.stdout
+
+
+def main(kit: Path, work: Path, keys: Path, only=False):
+    if work.exists():
+        sys.exit("İş klasörü boş ve yeni olmalı.")
+    work.mkdir(parents=True)
+    page(work / "assets")
+    if only:
+        return
+    java, tools, sdk = next((kit / "jdk").glob("*/bin")), next((kit / "tools").iterdir()), next((kit / "platform").iterdir()) / "android.jar"
+    look(work / "res")
+    aapt = tools / "aapt2.exe"
+    run(aapt, "compile", "--dir", work / "res", "-o", work / "res.zip")
+    run(aapt, "link", "-I", sdk, "--manifest", HERE / "AndroidManifest.xml", "-A", work / "assets", "-0", ".webp", "--java", work / "gen", "-o", work / "bos.apk", work / "res.zip")
+    (work / "sinif").mkdir()
+    (work / "dex").mkdir()
+    run(java / "javac.exe", "-encoding", "UTF-8", "-source", "8", "-target", "8", "-Xlint:-options", "-bootclasspath", f"{sdk}{os.pathsep}{tools / 'core-lambda-stubs.jar'}",
+        "-d", work / "sinif", *HERE.glob("*.java"), *(work / "gen").rglob("*.java"))
+    run(java / "java.exe", "-cp", tools / "lib" / "d8.jar", "com.android.tools.r8.D8", "--release", "--min-api", "26", "--lib", sdk, "--output", work / "dex", *(work / "sinif").rglob("*.class"))
+    with zipfile.ZipFile(work / "bos.apk", "a", zipfile.ZIP_DEFLATED) as z:
+        z.write(work / "dex" / "classes.dex", "classes.dex")
+    run(tools / "zipalign.exe", "-f", "4", work / "bos.apk", work / "dizili.apk")
+    store, word = keys / "jarvis.p12", keys / "sifre.txt"
+    if not store.exists():
+        keys.mkdir(parents=True, exist_ok=True)
+        word.write_text(secrets.token_urlsafe(24), "ascii")
+        run(java / "keytool.exe", "-genkeypair", "-keystore", store, "-storetype", "PKCS12", "-storepass:file", word, "-alias", "jarvis", "-keyalg", "RSA", "-keysize", "3072", "-validity", "12000", "-dname", "CN=Jarvis")
+    run(java / "java.exe", "-jar", tools / "lib" / "apksigner.jar", "sign", "--ks", store, "--ks-pass", f"file:{word}", "--out", work / "telefon.apk", work / "dizili.apk")
+    print(run(java / "java.exe", "-jar", tools / "lib" / "apksigner.jar", "verify", "--verbose", work / "telefon.apk").splitlines()[0])
+    shutil.copy(work / "telefon.apk", OUT)
+    print(OUT.name, OUT.stat().st_size // 1024, "KB")
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    app = QGuiApplication([])
+    main(*map(Path, sys.argv[1:4]), "sayfa" in sys.argv[4:])
