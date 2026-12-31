@@ -1,6 +1,6 @@
 """Yayın paketini hazırlar:  python yayin.py   ->  yayin/jarvis-<sürüm>.zip
 
-Zip'i ve yanındaki jarvis-telefon.apk'yı GitHub'da "Releases" bölümüne v<sürüm> etiketiyle yükle; bilgisayardaki ve telefondaki Jarvis'ler onu bulur.
+Zip'i, yanındaki jarvis-telefon.apk'yı ve jarvis-bilgisayar.zip'i (kurulum sayfası bunu indirir) GitHub'da "Releases" bölümüne v<sürüm> etiketiyle yükle; bilgisayardaki ve telefondaki Jarvis'ler onu bulur.
 Eski sürümün dosyalarını değiştirmek kimseye haber vermez: her güncellemede VERSION büyümeli.
 Pakete yalnız program dosyaları girer. İçinde anahtar ya da kişisel bilgi kalıbı görürse paketi yapmaz.
 """
@@ -69,6 +69,7 @@ if __name__ == "__main__":
     app = phone()
     made = build()
     shutil.copy(app, made.parent / "jarvis-telefon.apk")
+    shutil.copy(made, made.parent / "jarvis-bilgisayar.zip")      # kurulum sayfasının değişmeyen bağlantısı
     print(f"Hazır: {made} ({made.stat().st_size / 1e6:.1f} MB)")
     if not REPO:
         print("Not: jarvis/about.py içindeki REPO boş. GitHub adresini oraya yazmadan yayınlarsan öteki Jarvis'ler güncelleme bulamaz.")

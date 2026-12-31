@@ -105,6 +105,8 @@ def main() -> int:
             first = False
             time.sleep(4 * 3600)
     threading.Thread(target=news, daemon=True, name="guncelleme").start()
+    from PyQt6.QtCore import QTimer
+    QTimer.singleShot(120_000, window.suggest_phone)
     code = app.exec()
     pulse.stop()
     del mine

@@ -1,16 +1,33 @@
 # Jarvis
 
-Bilgisayarını konuşarak kullanmanı sağlayan masaüstü asistanı. Türkçe başlar; ilk açılışta 110'dan çok dilden birini seçersin. Ücretsiz, reklamsız ve kodu açık.
+Türkçe konuşan yardımcın. Ücretsiz, reklamsız ve kodu açık.
+
+## Telefon için Jarvis
+
+[<img src="docs/dugme-telefon.png" alt="Telefon için Jarvis" width="380">](https://kurtkarakerem-beep.github.io/jarvis/#telefon)
+
+Düğmeye telefonundan dokun: Android'de uygulama hemen iner, sayfa kurulumu adım adım gösterir. iPhone'da Safari'de açılır, ana ekrana simgesi eklenir. **Bilgisayar ve kablo gerekmez.** Bilgisayardan bakıyorsan telefonunun kamerasını bu koda tut:
+
+<img src="docs/kod.png" alt="Telefon için kurulum QR kodu" width="170">
+
+## Bilgisayar için Jarvis
+
+[<img src="docs/dugme-bilgisayar.png" alt="Bilgisayar için Jarvis" width="380">](https://github.com/kurtkarakerem-beep/jarvis/releases/latest/download/jarvis-bilgisayar.zip)
+
+Windows 10 ve 11. Zip'i ayıkla, `BASLAT` dosyasına çift tıkla. Ayrıntısı [Kurulum](#kurulum) bölümünde.
+
+---
 
 **Geliştiriciler:** Kerem Kurtkara ve Bora Çarkçı. Kod Claude Code ile yazıldı.
-**Sürüm:** 1.0.4, 31.12.2026
+**Sürüm:** 1.0.5, 31.12.2026
 
 ## Neler yapar
 
 - Konuşarak ya da yazarak uygulama, pencere, ses, dosya ve internet işlerini yapar.
 - İzin verirsen ekranını görür, fareyi ve klavyeyi kullanıp işi bitirir.
 - Elini kamerayla izler: pencere taşırsın, hologram parçalarına ayırırsın.
-- Kendi Android uygulaması var: sohbetteki "Telefona kur" düğmesinin QR kodunu telefonla okut, kablo gerekmez. Bilgisayarsız, tek başına çalışır.
+- Kendi Android uygulaması var, bilgisayarsız ve tek başına çalışır. iPhone'da aynı Jarvis tarayıcıda açılır.
+- Türkçe başlar; bilgisayarda ilk açılışta 110'dan çok dilden birini seçersin.
 - Seninle video izler, bitince yorumunu söyler.
 - Kabloyla bağlı Android telefonu yönetir. Telefonun tarayıcısından da konuşabilirsin.
 - Yüzünü takip eder, istersen sen kalkınca ya da tanımadığı bir yüz görünce ekranı kilitler, dönünce açar.
@@ -18,9 +35,11 @@ Bilgisayarını konuşarak kullanmanı sağlayan masaüstü asistanı. Türkçe 
 
 ## Kurulum
 
+Bilgisayar için:
+
 Windows 10 ya da 11 (64 bit) yeter. Python ya da başka bir şey kurman gerekmez, `BASLAT` hepsini kendisi getirir.
 
-1. **Releases** bölümünden `jarvis-....zip` dosyasını indir. Zip'e sağ tıkla, **Tümünü ayıkla** de.
+1. Yukarıdaki **Bilgisayar için Jarvis** düğmesiyle zip'i indir. Zip'e sağ tıkla, **Tümünü ayıkla** de.
 2. `BASLAT.bat` dosyasına çift tıkla. Windows "bilinmeyen yayımcı" diye sorarsa **Ek bilgi > Yine de çalıştır** de. İlk açılışta yaklaşık 1 GB iner, internet hızına göre 5-20 dakika sürer; diskte 3 GB boş yer olsun. Kurulum masaüstüne Jarvis simgesini koyar, sonra onunla açarsın.
 3. Jarvis dilini, adını ve sana ne demesini istediğini sorar. Sonra izinler ekranında istediklerini seç.
 

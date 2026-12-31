@@ -84,12 +84,18 @@ görürken senin adını söylemediğin birine mesaj gönderme. Hep sorsun ister
 
 Jarvis'in kendi Android uygulaması var: aynı kadran; ortada Jarvis'in reaktörü, Friday'in çiçeği, Ultron'un dünyası. Tek başına çalışır, bilgisayarın açık olması gerekmez. Android 8 ve üstü ister.
 
-**Kurma:** Sohbetin altındaki "Telefona kur" düğmesine bas ya da "Jarvis'i telefonuma kur" de.
-1. Telefonun kamerasını çıkan QR koda tut, bağlantıya dokun. Uygulama iner. Kablo gerekmez.
-2. İnen dosyayı aç. Android "Bu kaynaktan izin ver" diye sorar, açıp Yükle'ye bas.
-3. Uygulamada adını yaz. Anahtar için "QR kodla al"a bas, bilgisayarda "Anahtar kodunu göster"e basıp o kodu okut. Kod ağdan geçmez ve bir dakika sonra gizlenir; kimseye gösterme.
+**Kurma (bilgisayar gerekmez):** Telefondan https://kurtkarakerem-beep.github.io/jarvis/#telefon adresini aç. Bilgisayarda Jarvis varsa "Telefona kur"a bas ve QR kodu okut, aynı sayfa açılır.
+1. Android'de uygulama hemen iner. İnen dosyayı aç.
+2. Telefon "Bu kaynaktan izin ver" diye sorar, açıp Yükle'ye bas. Android bu iki dokunuşu her uygulama için ister, atlanamaz.
+3. Adını yaz. Anahtar için "Anahtar al"a bas, Google sayfasında kopyala, dönüp "Yapıştır"a bas. Bilgisayarındaki Jarvis'ten almak istersen "QR kodla al"a bas, bilgisayarda "Anahtar kodunu göster"i aç ve okut. Kod ağdan geçmez, bir dakika sonra gizlenir; kimseye gösterme.
 
-Bilgisayarı olmayan biri `jarvis-telefon.apk` dosyasını GitHub'daki sürüm sayfasından indirip açabilir. Telefon kabloyla takılıysa pencerede "Kabloyla kur" da çıkar.
+**iPhone'da:** Aynı sayfayı Safari'de aç, düğmeye bas. Paylaş düğmesinden “Ana Ekrana Ekle” de, sonra Jarvis'i ana ekrandaki simgesinden aç. Adını ve anahtarını orada gir; Safari'de girdiklerin simgeye geçmez. Gerçek bir iPhone'da henüz denenmedi.
+
+**Kurmadan:** Aynı sayfadaki düğme Jarvis'i tarayıcıda açar. Konuşur, yazışır, kamerayla görür. Uygulama açamaz, alarm kuramaz, feneri yakamaz, ekranı izleyemez, bilgisayara bağlanamaz. Anahtar o tarayıcıda şifrelenmeden durur; başkasının telefonunda kullanma.
+
+**Arkadaşına gönderme:** Telefonda Ayarlar > "Arkadaşına gönder" ya da "Jarvis'i arkadaşıma gönder" de; aynı yerdeki QR kodu da okutabilirsin. Bilgisayarda "Telefona kur" penceresinde "WhatsApp'tan davet et" ve "Daveti kopyala" var. Kişiyi ve göndermeyi hep sen seçersin.
+
+Telefon kabloyla takılıysa pencerede "Kabloyla kur" da çıkar.
 
 **Kullanma:** Ortadaki reaktöre dokun ve konuş. Uygulama açar, YouTube'da ve haritada arar, alarm ve sayaç kurar, feneri yakar, sesi ayarlar, haberleri ve havayı söyler, fotoğraftaki soruyu çözer. Mesajı hazırlar ama göndermeyi, numarayı çevirir ama aramayı sana bırakır.
 "Ekranı izle" deyince Android izin sorar; sonra ekranını sürekli izler, video durunca yorumunu söyler. Bildirimdeki "Durdur" bırakır. Videonun sesini ancak hoparlörden çalıyorsa ve mikrofon açıksa duyar.
@@ -147,7 +153,7 @@ Sonra Jarvis kendiliğinden bağlanır; bütün telefon komutları, mesaj okuma 
 - Bluetooth yavaştır: komutlar ve mesajlar rahat çalışır, ekran görüntüsü bulanık ve gecikmeli gelir.
 - Bilgisayar başka ağa bağlı değilse internete telefonunun kotasından girer.
 - "Hazırla", telefonda bir hata ayıklama kapısı açar. İzin vermediğin bilgisayar giremez. "Kapat ve unut" kapıyı kapatır, telefonu yeniden başlatmak da kapatır.
-- iPhone bu yolla kullanılamaz.
+- iPhone bilgisayardan bu yolla yönetilemez.
 
 Daha hızlı görüntü istersen "telefonu Wi-Fi ile bağla" de: Android 11 ve aynı Wi-Fi gerekir, kodu Geliştirici seçenekleri > Kablosuz hata ayıklama > "Cihazı QR koduyla eşle" ile okut. Eşlenen bilgisayar telefonunu görebilir ve kullanabilir, yalnız kendi ev ağında aç.
 
@@ -492,7 +498,7 @@ bilgisayarda kalır. Siteler her zaman Chrome'da açılır, Edge hiç kullanılm
 
 1. GitHub'da bir depo aç, adını `jarvis/about.py` içindeki `REPO` satırına yaz (`hesap/depo`).
 2. Her yeni sürümde aynı dosyadaki `VERSION` sayısını büyüt, `python yayin.py` çalıştır. Paketin içinde anahtar ya da kişisel bilgi kalıbı görürse durur.
-3. GitHub'da **Releases > Draft a new release**: etiket `v` ve sürüm (örneğin `v1.0.4`), dosyalar `yayin/jarvis-1.0.4.zip` ve `yayin/jarvis-telefon.apk`. Herkesteki Jarvis bunu görür ve güncelleme bildirimi çıkarır. Telefon uygulaması aynı sürümle `jarvis.android.derle` ile derlenmiş olmalı.
+3. GitHub'da **Releases > Draft a new release**: etiket `v` ve sürüm (örneğin `v1.0.5`), dosyalar `yayin/jarvis-1.0.5.zip`, `yayin/jarvis-telefon.apk` ve `yayin/jarvis-bilgisayar.zip`. `docs` klasörü kurulum sayfasıdır, o da yüklenmeli. Herkesteki Jarvis bunu görür ve güncelleme bildirimi çıkarır. Telefon uygulaması aynı sürümle `jarvis.android.derle` ile derlenmiş olmalı.
 
 ## Lisans
 
