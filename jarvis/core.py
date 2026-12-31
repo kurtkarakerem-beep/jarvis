@@ -67,6 +67,7 @@ class Core(QObject):
     scanned = pyqtSignal(object)         # taranan görüntü (JPEG, nesneler)
     pilot = pyqtSignal(object)           # el doğrudan Jarvis'i yönetiyor
     mood = pyqtSignal(str)               # Jarvis'in bedeni: salla, gul, gulumse, dil
+    update_in = pyqtSignal(object)           # yeni sürüm çıktı: update.latest sonucu
     noted = pyqtSignal(str)              # sesle alınan not
     did = pyqtSignal(str, str, bool)     # Jarvis'in bitirdiği iş: ad, ayrıntı, oldu mu
 
@@ -367,11 +368,22 @@ class Core(QObject):
         if found is None:
             return f"Güncelsin, sürüm {about.VERSION}." if about.REPO else "Güncelleme adresi henüz ayarlanmadı."
         if not ask:
-            return f"Yeni sürüm çıktı: {found['surum']}. Kurmak için “güncelle” de."
+            if found["surum"] != self._announced:
+                self._announced = found["surum"]
+                self.update_in.emit(found)
+            return f"Yeni sürüm çıktı: {found['surum']}. Güncelle düğmesine basman ya da “güncelle” demen yeter."
         if not self.confirm(f"Jarvis {found['surum']} kurulsun mu? {found['boyut'] / 1e6:.1f} MB inecek, eski sürüm yedeklenecek.\n\n{found['not']}"):
             return "Tamam, bu sürümde kalıyoruz."
-        update.install(found)
-        return "Güncelledim. Yeni özellikler için beni kapatıp aç."
+        self.renew(found)
+        return "Güncelledim, şimdi kendimi yeniden açıyorum."
+
+    _announced = ""
+
+    def renew(self, found: dict) -> None:
+        """Kurar ve yeni sürümle yeniden açılır. İş parçacığından çağrılır."""
+        from . import update
+        self.renewed = update.install(found)
+        self.ui.emit("yenile")
 
     def note(self, text: str) -> str:
         line = f"{time.strftime('%d.%m.%Y')}: {' '.join(text.split())}"

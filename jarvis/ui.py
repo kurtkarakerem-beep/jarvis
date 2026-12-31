@@ -14,7 +14,7 @@ from PyQt6.QtCore import QBuffer, QPoint, QRect, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QCursor, QGuiApplication, QImage, QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (QScrollArea, QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                              QListWidget, QListWidgetItem, QMainWindow, QMenu, QPlainTextEdit, QPushButton, QSlider, QSpinBox, QStackedWidget, QTabWidget,
-                             QTextBrowser, QVBoxLayout, QWidget)
+                             QSystemTrayIcon, QTextBrowser, QVBoxLayout, QWidget)
 
 from . import hud, persona, store, tools, windows, world
 from .hologram import HoloView
@@ -465,7 +465,7 @@ class PhoneDialog(QDialog):
         box.setContentsMargins(24, 22, 24, 22)
         box.setSpacing(12)
         for w in (label("Telefonu bağla", "title"),
-                  label("Telefonun bu bilgisayarla aynı Wi-Fi'da ya da Bluetooth ağında olsun. Kamerasıyla kodu okut, açılan sayfada Jarvis'le konuş, ödevini çözdür, fareyi yönet.",
+                  label("Telefonun bu bilgisayarla aynı Wi-Fi'da ya da Bluetooth ağında olsun. Jarvis uygulamasında “Bilgisayar”a dokunup kodu okut. Uygulama yoksa telefonun kamerasıyla okut, sayfa tarayıcıda açılır.",
                         "dim", True), self.code, self.address, self.status,
                   label("Windows izin sorarsa yalnızca “Özel ağlar”ı seçip izin ver. Bu kodu kimseye gösterme: gören kişi bilgisayarını "
                         "yönetebilir. Bağlantı şifresizdir, yalnızca kendi ev ağında kullan.", "dim", True)):
@@ -492,12 +492,7 @@ class PhoneDialog(QDialog):
     def show_code(self):
         if not self.core.phone.running:
             return
-        import cv2
-        image = cv2.QRCodeEncoder.create().encode(self.core.phone.link)
-        image = cv2.copyMakeBorder(image, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=255)
-        h, w = image.shape
-        pic = QPixmap.fromImage(QImage(image.tobytes(), w, h, w, QImage.Format.Format_Grayscale8))
-        self.code.setPixmap(pic.scaled(w * (300 // w), h * (300 // h)))
+        self.code.setPixmap(qr(self.core.phone.link))
         self.address.setText(self.core.phone.address)
         self.refresh()
 
@@ -595,51 +590,144 @@ class WirelessDialog(QDialog):
         self.accept()
 
 
+class UpdateDialog(QDialog):
+    """Yeni sürüm haberi. Çalışmayı bölmez: kendiliğinden öne geçmez, klavyeyi almaz."""
+    failed = pyqtSignal(str)
+
+    def __init__(self, parent, core, found):
+        super().__init__(parent)
+        self.core, self.found = core, found
+        self.setWindowTitle("Güncelleme geldi")
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setFixedWidth(460)
+        self.status = label(f"{found['boyut'] / 1e6:.1f} MB inecek. Ayarların, notların ve sohbetin yerinde kalır, eski sürüm yedeklenir.", "dim", True)
+        self.go, self.later = button("Güncelle", self.put, "primary"), button("Sonra", self.reject)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(12)
+        notes = re.sub(r"[#*`_]", "", found["not"]).strip()
+        for w in (label(f"Jarvis {found['surum']} geldi", "title"), *([label(notes[:400], "", True)] if notes else []), self.status):
+            box.addWidget(w)
+        row = QHBoxLayout()
+        row.addStretch()
+        row.addWidget(self.later)
+        row.addWidget(self.go)
+        box.addLayout(row)
+        self.failed.connect(self._failed)
+
+    def put(self):
+        self.go.setEnabled(False)
+        self.later.setEnabled(False)
+        self.status.setText("İndiriyorum ve kuruyorum. Bitince kendimi yeniden açacağım.")
+
+        def work():
+            try:
+                self.core.renew(self.found)
+            except tools.ToolError as e:
+                self.failed.emit(str(e))
+            except Exception as e:
+                self.failed.emit(f"Güncelleyemedim: {type(e).__name__}")
+        threading.Thread(target=work, daemon=True, name="guncelle").start()
+
+    def _failed(self, words):
+        self.status.setText(words)
+        self.go.setEnabled(True)
+        self.later.setEnabled(True)
+
+
+def qr(text: str, most: int = 300) -> QPixmap:
+    """Telefonun kamerasının okuyacağı kod."""
+    import cv2
+    image = cv2.QRCodeEncoder.create().encode(text)
+    image = cv2.copyMakeBorder(image, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=255)
+    h, w = image.shape
+    pic = QPixmap.fromImage(QImage(image.tobytes(), w, h, w, QImage.Format.Format_Grayscale8))
+    return pic.scaled(w * (most // w), h * (most // h))
+
+
 class AppDialog(QDialog):
-    """Jarvis'in telefon uygulamasını tarayıcı olmadan, kabloyla kurar."""
+    """Jarvis'in telefon uygulamasını QR kodla telefona verir; kablo yalnız yedek yoldur."""
     done_ = pyqtSignal(str)
+    LINK = f"https://github.com/{about.REPO}/releases/latest/download/jarvis-telefon.apk"
+    SHOWN = 60_000                       # anahtar kodu ekranda en çok bu kadar kalır
 
     def __init__(self, parent, core):
         super().__init__(parent)
         self.core, self.busy, self.last = core, False, ""
         self.setWindowTitle("Jarvis'i telefonuna kur")
-        self.setFixedWidth(520)
-        self.status = label("", "state", True)
-        self.go, self.key = button("Telefona indir ve kur", self.put, "primary"), button("Gemini anahtarımı da aktar", self.hand)
+        self.setFixedWidth(690)
+        self.code, self.under, self.status = label(""), label("", "state", True), label("", "state", True)
+        self.code.setFixedSize(270, 270)
+        self.code.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.under.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self.go, self.key = button("Kabloyla kur", self.put), button("Anahtar kodunu göster", self.show_key)
+        left, right, both, row = QVBoxLayout(), QVBoxLayout(), QHBoxLayout(), QHBoxLayout()
+        left.addWidget(self.code)
+        left.addWidget(self.under)
+        left.addStretch()
+        right.setSpacing(10)
+        for w in (label("1. Telefonun kamerasını bu koda tut, çıkan bağlantıya dokun. Uygulama iner.", "", True),
+                  label("2. İnen dosyayı aç. Telefon sorarsa “Bu kaynaktan izin ver”i açıp Yükle'ye bas.", "", True),
+                  label("3. Uygulamada adını yaz, “QR kodla al”a bas. Sonra buradan anahtar kodunu gösterip okut:", "", True)):
+            right.addWidget(w)
+        right.addWidget(self.key, alignment=Qt.AlignmentFlag.AlignLeft)
+        right.addWidget(label("4. Bilgisayarını telefondan yönetmek istersen uygulamada “Bilgisayar”a dokun ve bu kodu okut:", "", True))
+        right.addWidget(button("Bilgisayara bağlama kodunu göster", lambda: PhoneDialog(self, self.core).exec()), alignment=Qt.AlignmentFlag.AlignLeft)
+        right.addStretch()
+        both.setSpacing(24)
+        both.addLayout(left)
+        both.addLayout(right, 1)
         box = QVBoxLayout(self)
         box.setContentsMargins(24, 22, 24, 22)
-        box.setSpacing(10)
-        for w in (label("Jarvis'i telefonuna kur", "title"),
-                  label("1. Telefonda Ayarlar > Telefon hakkında > “Yapı numarası”na 7 kez dokun. Sonra Geliştirici seçenekleri > “USB hata ayıklama”yı aç.", "", True),
-                  label("2. Telefonu kabloyla tak, ekranında çıkan soruya izin ver.", "", True),
-                  label("3. Aşağıdaki düğmeye bas. Uygulama doğrudan telefonuna kurulur, tarayıcı açılmaz.", "", True)):
-            box.addWidget(w)
-        row = QHBoxLayout()
-        row.addWidget(self.go)
-        row.addWidget(self.key)
-        row.addStretch()
-        box.addLayout(row)
+        box.setSpacing(12)
+        box.addWidget(label("Jarvis'i telefonuna kur", "title"))
+        box.addLayout(both)
+        box.addWidget(label("Android 8 ve üstünde çalışır. Uygulama GitHub'daki yayından iner; sonraki güncellemeler telefona bildirim olarak gelir.", "dim", True))
         box.addWidget(self.status)
-        box.addWidget(label("Uygulama telefonda kendi başına çalışır, bilgisayar açık olmasa da olur. Kendi ücretsiz Gemini anahtarını kullanır; anahtar telefonda şifreli saklanır. "
-                            "Aktarma düğmesine basarsan bilgisayardaki anahtarın kabloyla telefonuna geçer.", "dim", True))
-        ok = button("Tamam", self.accept)
+        ok = button("Tamam", self.accept, "primary")
         ok.setDefault(True)
-        box.addWidget(ok, alignment=Qt.AlignmentFlag.AlignRight)
+        row.addWidget(self.go)
+        row.addStretch()
+        row.addWidget(ok)
+        box.addLayout(row)
         self.done_.connect(self._done)
+        self.hide_key = QTimer(self, singleShot=True, interval=self.SHOWN)
+        self.hide_key.timeout.connect(self.show_app)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(1000)
+        self.show_app()
         self.refresh()
 
     def showEvent(self, e):
         super().showEvent(e)
         self.refresh()
 
+    def show_app(self):
+        self.hide_key.stop()
+        self.code.setPixmap(qr(self.LINK, 270))
+        self.under.setText("Uygulamayı indirme kodu")
+        self.key.setText("Anahtar kodunu göster")
+
+    def show_key(self):
+        """Gemini anahtarı yalnız ekrandan telefona geçer; ağa çıkmaz, bir dakika sonra gizlenir."""
+        if self.hide_key.isActive():
+            self.show_app()
+            return
+        key = self.core.vault.get("gemini_key") or ""
+        if not re.fullmatch(r"[\w.-]{20,200}", key):
+            self.under.setText("Bilgisayarda kayıtlı Gemini anahtarı yok.")
+            return
+        self.code.setPixmap(qr("jarvis-anahtar:" + key, 270))
+        self.under.setText("Gemini anahtarın. Kimseye gösterme, bir dakika sonra gizlenir.")
+        self.key.setText("Kodu gizle")
+        self.hide_key.start()
+
     def refresh(self):
-        d = self.core.droid
         if not self.busy:
-            self.status.setText(self.last or ("Önce scrcpy gerekiyor: github.com/Genymobile/scrcpy sayfasından Windows sürümünü indir, klasörü masaüstüne çıkar." if not d.folder else
-                                              "Telefonun hazır." if d.state == "device" else "Telefonunda çıkan USB izin sorusuna izin ver." if d.state == "unauthorized" else "Telefonu takmanı bekliyorum."))
+            self.go.setVisible(self.core.droid.state == "device")      # kablo takılı değilse söz edilmez
+            self.status.setText(self.last)
+            self.status.setVisible(bool(self.last))
         self.setMinimumHeight(self.layout().totalHeightForWidth(self.width()))
 
     def _run(self, words, job):
@@ -647,8 +735,8 @@ class AppDialog(QDialog):
             return
         self.busy, self.last = True, ""
         self.go.setEnabled(False)
-        self.key.setEnabled(False)
         self.status.setText(words)
+        self.status.show()
 
         def work():
             try:
@@ -663,13 +751,9 @@ class AppDialog(QDialog):
     def put(self):
         self._run("Kuruyorum, telefonun ekranında soru çıkarsa onayla…", lambda: self.core.droid.install(APK))
 
-    def hand(self):
-        self._run("Anahtarı aktarıyorum…", lambda: self.core.droid.hand_key(self.core.vault.get("gemini_key")))
-
     def _done(self, said):
         self.busy, self.last = False, said
         self.go.setEnabled(True)
-        self.key.setEnabled(True)
         self.refresh()
 
 
@@ -1084,7 +1168,7 @@ class MainWindow(QMainWindow):
         self.input.setAcceptDrops(False)     # dosya, yazı kutusuna değil pencereye düşsün
         self.input.installEventFilter(self)
         self.app_button = button("Telefona kur", self.open_app, "send")
-        self.app_button.setToolTip("Jarvis'in telefon uygulamasını kabloyla telefonuna kurar.")
+        self.app_button.setToolTip("Jarvis'in telefon uygulamasını QR kodla telefonuna kurar.")
         self.app_button.setParent(self.hud)
         self.send_button = button("Gönder", self.send, "send")
         self.send_button.setParent(self.hud)
@@ -1696,6 +1780,7 @@ class MainWindow(QMainWindow):
         c.step_aside.connect(self._step_aside)
         c.ui.connect(self._ui_action)
         c.ask_confirm.connect(self._confirm)
+        c.update_in.connect(self.show_update)
         c.unlock.connect(self.unlock)
         c.stage.connect(self.core_view.become)
         c.fault.connect(self._fault)
@@ -2120,6 +2205,10 @@ class MainWindow(QMainWindow):
             self.core.mic_off()
         elif action == "sus":
             self.core.stop_all()
+        elif action == "yenile":
+            from . import yeniden
+            yeniden.after(os.getpid(), self.core.renewed)
+            QTimer.singleShot(1800, self.close)
         elif action == "cik":
             QTimer.singleShot(1800, self.close)     # "Görüşürüz" duyulsun
         elif action.startswith("yan:"):
@@ -2278,6 +2367,17 @@ class MainWindow(QMainWindow):
     def briefing(self):
         self.pages.setCurrentIndex(self.HOME)
         self.core.submit("brifing ver")
+
+    def show_update(self, found):
+        """Yeni sürüm: pencere ve Windows bildirimi. Güncelle'ye basılmadan hiçbir şey inmez."""
+        self.update_box = UpdateDialog(self, self.core, found)
+        self.update_box.show()
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = QSystemTrayIcon(self.windowIcon() if not self.windowIcon().isNull() else QGuiApplication.windowIcon(), self)
+            self.tray.messageClicked.connect(lambda: (self.come_forward(), self.update_box.show(), self.update_box.raise_()))
+            self.tray.show()
+            self.tray.showMessage("Jarvis güncellemesi geldi", f"{found['surum']} sürümü hazır. Güncellemek için dokun.", self.tray.icon(), 15000)
+            QTimer.singleShot(60000, self.tray.hide)
 
     def come_forward(self):
         """Uygulama ikinci kez açılmak istendi: yenisi yerine bu pencere öne gelir."""

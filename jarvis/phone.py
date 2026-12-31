@@ -182,6 +182,8 @@ def make_handler(phone: Phone):
                 self.reply(200, FIGURES[path[7:]].read_bytes(), "image/png")
             elif path == "/api/olaylar" and self.allowed():
                 number = query.removeprefix("no=")
+                if number == "son":             # uygulama yeni bağlandı: eskiler gösterilmez, yalnız sıra numarası gider
+                    return self.reply(200, {"olaylar": [], "no": phone.count, **phone.info()})
                 self.reply(200, {"olaylar": phone.since(int(number) if number.isdigit() else 0), **phone.info()})
             elif path == "/api/gorevler" and self.allowed():
                 self.reply(200, {"gorevler": phone.tasks()})
