@@ -405,12 +405,12 @@ Hata 20 saniye içinde yinelenirse siren bir daha ötmez. Jarvis penceresi önde
 
 - "Yüzümü tanıt": ilk seferde yüz modelleri iner (yaklaşık 43 MB), sonra kameraya beş kez bakarsın.
 - "Yüz takibini aç": kamera arka planda çalışır, Jarvis'in çekirdeği sana bakar.
-- "Yüz kilidini aç": yalnız tanımadığı bir yüz iki saniye görünürse bütün ekranları örter, mikrofonu ve telefonu kapatır. Kameradan 12 saniye çıkarsan da kilitler. Elini ağzına ya da yüzüne götürmen, su içmen kilitlemez: seni bir kez tanıyınca yüzünü izler, yüzün örtülüyken kıpırtına da bakar. Yerine başka biri geçerse en geç 20 saniye kadar sonra fark eder. Yüzün görününce açılır. Yüzünü göremezse **Windows şifremle aç**'a bas.
+- "Yüz kilidini aç": yalnız tanımadığı bir yüz iki saniye görünürse bütün ekranları örter, mikrofonu ve telefonu kapatır. Kameradan 12 saniye çıkarsan da kilitler. Elini ağzına ya da yüzüne götürmen, su içmen kilitlemez: seni bir kez tanıyınca yüzünü izler, yüzün örtülüyken kıpırtına da bakar. Yerine başka biri geçerse en geç 20 saniye kadar sonra fark eder. Yüzün görününce açılır. Kilitliyken klavye ve fare çalışmaz; yalnız **Enter**'a basınca Windows'un kendi şifre ekranı gelir, doğru girince Jarvis'in kilidi de açılır. Şifreni Jarvis görmez.
 - "Bu kişiye izin ver": ikiniz birlikte kameradayken. "Misafirleri unut" izinleri geri alır.
 - "Yüzümün modelini çıkar": 478 noktalı 3 boyutlu yüzün ışık masasına gelir.
 - "Yüzümü unut" her şeyi siler.
 
-Kalkınca kilitlemesini istemezsen "yüzüm kaybolunca kilitleme" de. Kamera başka uygulamadaysa ya da seni henüz hiç görmediyse kilitlemez. Bu bir kolaylıktır, Windows şifresinin yerine geçmez: iyi bir fotoğraf düz bir kamerayı kandırabilir, görev yöneticisinden Jarvis kapatılırsa örtü de kalkar.
+Kalkınca kilitlemesini istemezsen "yüzüm kaybolunca kilitleme" de. Kamera başka uygulamadaysa ya da seni henüz hiç görmediyse kilitlemez. Bu bir kolaylıktır, Windows şifresinin yerine geçmez: iyi bir fotoğraf düz bir kamerayı kandırabilir, Ctrl+Alt+Del'i hiçbir program engelleyemez, Jarvis kapanırsa örtü de kalkar. Jarvis donarsa klavye ve fare 20 saniye sonra kendiliğinden serbest kalır.
 
 ## Sesler
 
