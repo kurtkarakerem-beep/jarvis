@@ -14,7 +14,7 @@ import sounddevice as sd
 
 from . import dil
 from .floor import Boost, Echo, Floor, Gate
-from .tools import fold
+from .tools import fold, LEAK
 from .voice import louder, Timbre
 
 # Ölçüldü: ilk sıradaki, sürekli akan ekranı görerek yaklaşık 1,4 saniyede cevap veriyor.
@@ -348,7 +348,7 @@ class LiveVoice:
 
     async def _receive(self, session, run):
         from google.genai import types
-        heard, said, tasks, leaving, began = "", "", set(), False, 0.0
+        heard, said, tasks, leaving, began, used = "", "", set(), False, 0.0, []
 
         def user():
             """Duyulan sözü bildirir; Jarvis'in kendi yankısıysa hiç olmamış sayar."""
@@ -381,6 +381,7 @@ class LiveVoice:
                             id=c.id, name=c.name, response={"result": "Duyduğun kendi sesindi. Hiçbir şey yapma, hiçbir şey söyleme."}) for c in message.tool_call.function_calls])
                         continue
                     for call in message.tool_call.function_calls:
+                        used.append(call.name)
                         task = asyncio.create_task(self._use_tool(session, call))
                         tasks.add(task)
                         task.add_done_callback(tasks.discard)
@@ -401,6 +402,12 @@ class LiveVoice:
                 self._open = self._open or bool(parts or spoken)
                 if spoken and not self._skip_turn:
                     said += spoken
+                    if LEAK.search(said):       # yazı sesten önce gelir: kod okunmadan kesilir, işi başkası bitirir
+                        print("Gemini araç çağrısını söze döktü, susturuldu.")
+                        self.interrupt()
+                        said = ""
+                        if not self.get_hush():
+                            self.on.get("on_leak", lambda used: None)(used)
                     self._mine.extend((time.monotonic(), w) for w in re.findall(r"\w+", fold(spoken)))
                 for part in parts:
                     if part.inline_data and part.inline_data.data and not self._skip_turn and not self.get_hush():
@@ -411,7 +418,7 @@ class LiveVoice:
                     user()
                     if said.strip() and not self.get_hush():
                         self.on["on_reply"](" ".join(said.split()))
-                    heard, said, self._skip_turn, self._open = "", "", False, False
+                    heard, said, used, self._skip_turn, self._open = "", "", [], False, False
                     if not self.speaking and self._audio.empty() and not tasks:
                         self.on["on_state"]("dinliyor")
                     if leaving and not tasks:

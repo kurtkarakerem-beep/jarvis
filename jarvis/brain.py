@@ -98,6 +98,8 @@ class Tool:
             raise ValueError(f"Eksik: {missing}, bilinmeyen: {unknown}")
         for key, value in arguments.items():
             want = self.hints[key]
+            if isinstance(value, str):      # Gemini'nin iç işareti yazılacak metne karışmasın
+                value = arguments[key] = re.sub(r"<\s*/?\s*ctrl\s*\d+\s*>", "", value)
             if want in (int, float) and isinstance(value, (int, float)) and not isinstance(value, bool):
                 arguments[key] = want(value)
             elif not isinstance(value, want):
@@ -867,6 +869,8 @@ class Brain:
         self.busy_until: dict[str, float] = {}
         self.reset()
 
+    aside = 0.0, ""       # canlı konuşmadan devralınan işin öncesi (zaman, söz)
+
     def reset(self):
         self.history: list[dict] = []
         self.system = ""
@@ -975,10 +979,13 @@ class Brain:
 
     def _ask(self, text: str, images=()) -> str:
         self.cancelled, self.host.looked = False, bool(images)
+        (at, aside), self.aside = self.aside, (0.0, "")
         carry = ""
         if len(self.history) > MAX_HISTORY:
             carry = "Önceki konuşmadan:\n" + "\n".join(f"Ben: {q}\nSen: {a}" for q, a in self.recent[-5:]) + "\n\n"
             self.history = []
+        if aside and time.monotonic() - at < 60:
+            carry += f"Az önceki sesli konuşmamız:\n{aside}\n"
         self._forget_pictures()
         self.system = self.prompt()
         start = len(self.history)
@@ -1015,6 +1022,7 @@ class Brain:
                     keep -= 1
 
     def _loop(self) -> str:
+        leaked = False
         worked = False       # bu istekte araç çağrıldı mı, ya da uyarıldı mı
         for _ in range(LONG_STEPS if getattr(self.host, "own_words", "") else MAX_STEPS):
             self._thin_pictures()
@@ -1025,6 +1033,13 @@ class Brain:
             calls = [s for s in steps if s.get("type") == "function_call"]
             if not calls:
                 answer = (reply.output_text or "").strip()
+                if tools.LEAK.search(answer):       # çağrının kodu söz diye geldi
+                    if leaked:
+                        raise BrainError("Beklenmedik bir hata oldu, bir daha dener misin?")
+                    leaked = True
+                    del self.history[len(self.history) - len(steps):]
+                    self.history.append({"type": "user_input", "content": [{"type": "text", "text": NUDGE}]})
+                    continue
                 if worked or self.cancelled or not PROMISE.search(tools.fold(answer)):
                     return answer or "Tamam."
                 worked = True

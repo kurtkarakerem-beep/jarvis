@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import collections
 import queue
 import re
 import threading
@@ -148,6 +149,7 @@ class Core(QObject):
             on_tool=lambda name: self.said.emit("bilgi", name.replace("_", " ")), on_fail=lambda: (watch.cloak(False), self.listener.start()))
         self.live.on["on_barge"] = self.listener.on_barge = self._barge
         self.live.on["on_sound"] = self._sound
+        self.live.on["on_leak"], self._past, self._handed = self._live_leaked, collections.deque(maxlen=4), ("", -999.0)      # son canlı sözler; başka yola verilen istek
         self.live.floor, self.live.echo = self.speaker.floor, self.speaker.echo
         self.wake.claps, self.wake.on_clap = lambda: self.settings["alkisla_ac"], self._clapped
         self.listener.echo = self.wake.echo = self.speaker.echo
@@ -1256,7 +1258,27 @@ class Core(QObject):
             "Karşındakiyle iyi bir arkadaş gibi, akıcı konuş: sözünü anladığını belli et, önceki konuşulanlara bağlan, aynı kalıp cümleleri yineleme. Sözler sana yönelik değilse kısa kes.\n\n"
             "EN ÖNEMLİ KURAL: Hatırlatma, alarm, takvim, ses, uygulama, mesaj, pencere gibi her iş için önce ilgili aracı ÇAĞIR, sonucu gelince "
             "konuş. Aracı çağırmadan 'kurdum', 'açtım', 'yaptım', 'tamam' deme; bu yalan olur. Aynı cümlede başka bir söz ya da rica da olsa "
-            "işi atlama.") + dil.rule()
+            "işi atlama.") + self._live_past() + dil.rule()
+
+    def _live_past(self) -> str:
+        """Canlı konuşma bozulup baştan açılınca kaldığı yeri bilsin, verilen işi ikinci kez yapmasın."""
+        wish, at = self._handed
+        if time.monotonic() - at > 30:
+            return ""
+        return "\n\nAz önceki konuşmanız:\n" + "".join(f"O: {q}\nSen: {a}\n" for q, a in self._past) + f"O: {wish}\n(Bu son isteği şu an başka bir yardımcın yapıyor. Sen yapma, sözünü de etme.)"
+
+    def _live_leaked(self, used):
+        """Gemini aracı çağıracağına çağrının kodunu okudu; iş yapılmadı. Kullanıcı kodu duymaz, isteği yazılı yol yapar, o da yapamazsa alarm çalar."""
+        wish, self.last_heard = self.last_heard, ""
+        if not wish:
+            self.live.forget()
+            self.trouble(BrainError("Beklenmedik bir hata oldu, bir daha dener misin?"))
+            return
+        self._handed = wish, time.monotonic()
+        self.brain.aside = time.monotonic(), "".join(f"Ben: {q}\nSen: {a}\n" for q, a in self._past) + (
+            f"(Son isteğim için az önce şu araçlar zaten çalıştı, aynı işi ikinci kez yapma: {', '.join(used)})\n" if used else "")
+        self.live.forget()          # bozuk çağrı konuşmada kalırsa Gemini onu yineler
+        self._jobs.put(wish)
 
     def _live_heard(self, text):
         self.brain.talked()
@@ -1294,6 +1316,8 @@ class Core(QObject):
 
     def _live_said(self, text):
         self._tell("asistan", text)
+        if self.last_heard:
+            self._past.append((self.last_heard, text))
         if not self.private_chat and self.last_heard:
             self.vault.log(self.last_heard, text)
         self.last_heard = ""
@@ -1435,6 +1459,8 @@ class Core(QObject):
     def set_private_chat(self, on: bool):
         if self.private_chat and not on:
             self.brain.reset()
+            self._past.clear()
+            self._handed = ("", -999.0)
             self.live.forget()
         self.private_chat = on
 

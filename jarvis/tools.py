@@ -36,6 +36,11 @@ _NO_WINDOW = subprocess.CREATE_NO_WINDOW
 _FOLD = str.maketrans("ıİIşŞğĞüÜöÖçÇâÂîÎûÛ", "iiissgguuooccaaiiuu")
 
 
+# Gemini bozuk bir araç çağrısını iş yerine söz diye verebilir: "<ctrl46>", "call:uygulama_ac{...}"
+LEAK = re.compile(r"<\s*/?\s*ctrl\s*\d|\bctrl[\s-]*\d{2,3}\b|\b(?:control|kontrol)[\s-]+(?:46|kırk ?altı|forty[\s-]?six)\b"
+                  r"|\bdefault_api\b|\btool_code\b|\bcall\s*:\s*\w+\s*\{|<\s*(?:start|end)_function_", re.I)
+
+
 def fold(text: str) -> str:
     """Türkçe harfleri sadeleştirir; metnin uzunluğu değişmez."""
     return "".join(c.lower() if len(c.lower()) == 1 else c for c in text.translate(_FOLD))
