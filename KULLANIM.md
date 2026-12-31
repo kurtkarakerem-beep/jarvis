@@ -351,6 +351,14 @@ Shorts açık değilken V hiçbir videoyu kaydırmaz. İki parmağı bitişik tu
 İmleci kenarda üçte bir saniye tutarsan yandaki ekrana geçer. Haber, hava ve sohbet panellerini pencereden çıkarıp diğer ekrana koyabilirsin;
 fareyle de başlığından taşınır.
 
+## Uygulama açma ve kapatma
+
+- "Spotify'ı aç" deyince önce masaüstündeki kısayola bakılır, yoksa kurulu uygulama, o da yoksa site açılır. Edge'e bağlı kısayollar kullanılmaz.
+- "Masaüstündeki ... aç" dersen adın bir parçası da yeter; dosya ve klasör de açılır.
+- "Chrome'u kapat" yalnız Chrome'u kapatır. Açık değilse başka pencereye dokunmaz.
+- "Sekmeyi kapat" öndeki pencere ne olursa olsun tarayıcının açık sekmesini kapatır.
+- Sözün internette kaybolursa Jarvis yeniden bağlanıp onu kendisi yeniden yollar.
+
 ## Hata alarmı
 
 Bir hata olunca (sınır doldu, internet yok, Gemini yoğun) Jarvis konuşmak yerine kırmızı alarma geçer: siren öter, hatanın çıktığı gerçek kod satırları öne gelir, hata kodu ve nedeni yazılır. Birkaç saniye sonra "biup" sesiyle geri döner. Tıklayınca hemen geçer.
