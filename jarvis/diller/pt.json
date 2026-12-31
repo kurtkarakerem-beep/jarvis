@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "Devo fazer isto: ",
 "Şunu yapayım mı: {0}?": "Devo fazer isto: {0}?",
 "“Jarvis uyan” deyince kapalıyken de açıl": "Ativar quando disser “Jarvis, acorda” mesmo estando desligado",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Olá {0}, o que tem feito? Tudo bem? Estou pronto.”"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Olá {0}, o que tem feito? Tudo bem? Estou pronto.”",
+"Kuşak": "Geração",
+"Konuşma": "Conversas",
+"İşler": "Tarefas",
+"Deney": "Experiência",
+"Nöbet": "Vigia",
+"Sağlık": "Saúde"
 }

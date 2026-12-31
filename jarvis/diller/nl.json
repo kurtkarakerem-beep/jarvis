@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "Zal ik dit doen: ",
 "Şunu yapayım mı: {0}?": "Zal ik dit doen: {0}?",
 "“Jarvis uyan” deyince kapalıyken de açıl": "Activeer ook als gesloten bij het horen van 'Jarvis, word wakker'",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Hallo {0}, hoe is het? Ik ben er klaar voor.”"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Hallo {0}, hoe is het? Ik ben er klaar voor.”",
+"Kuşak": "Generatie",
+"Konuşma": "Gesprekken",
+"İşler": "Taken",
+"Deney": "Experiment",
+"Nöbet": "Wacht",
+"Sağlık": "Gezondheid"
 }

@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "Bunu edimmi: ",
 "Şunu yapayım mı: {0}?": "Bunu edimmi: {0}?",
 "“Jarvis uyan” deyince kapalıyken de açıl": "“Jarvis, oyan” deyəndə bağlı olanda da açıl",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Salam {0}, nə etdin, yaxşısan? Mən hazıram.”"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Salam {0}, nə etdin, yaxşısan? Mən hazıram.”",
+"Kuşak": "Nəsil",
+"Konuşma": "Söhbət",
+"İşler": "İşlər",
+"Deney": "Təcrübə",
+"Nöbet": "Növbə",
+"Sağlık": "Sağlamlıq"
 }

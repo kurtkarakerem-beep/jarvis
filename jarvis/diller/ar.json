@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "هل أقوم بهذا: ",
 "Şunu yapayım mı: {0}?": "هل أقوم بهذا: {0}؟",
 "“Jarvis uyan” deyince kapalıyken de açıl": "افتح حتى عندما تكون مغلقاً عند قول \"Jarvis استيقظ\"",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“مرحباً {0}، ماذا فعلت، هل أنت بخير؟ أنا جاهز.”"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“مرحباً {0}، ماذا فعلت، هل أنت بخير؟ أنا جاهز.”",
+"Kuşak": "الجيل",
+"Konuşma": "المحادثات",
+"İşler": "المهام",
+"Deney": "تجربة",
+"Nöbet": "حراسة",
+"Sağlık": "الصحة"
 }

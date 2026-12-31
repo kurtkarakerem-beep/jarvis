@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "Shall I do this: ",
 "Şunu yapayım mı: {0}?": "Shall I do this: {0}?",
 "“Jarvis uyan” deyince kapalıyken de açıl": "Open when I say “Jarvis, wake up”, even if closed",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Hello {0}, what have you been up to, are you okay? I am ready.”"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Hello {0}, what have you been up to, are you okay? I am ready.”",
+"Kuşak": "Generation",
+"Konuşma": "Talks",
+"İşler": "Tasks",
+"Deney": "Experiment",
+"Nöbet": "Guard",
+"Sağlık": "Health"
 }

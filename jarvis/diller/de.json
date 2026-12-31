@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "Soll ich das machen: ",
 "Şunu yapayım mı: {0}?": "Soll ich das machen: {0}?",
 "“Jarvis uyan” deyince kapalıyken de açıl": "Auch im ausgeschalteten Zustand starten, wenn ich „Jarvis, wach auf“ sage",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "„Hi {0}, was hast du gemacht, alles klar? Ich bin bereit.“"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "„Hi {0}, was hast du gemacht, alles klar? Ich bin bereit.“",
+"Kuşak": "Generation",
+"Konuşma": "Gespräche",
+"İşler": "Aufgaben",
+"Deney": "Experiment",
+"Nöbet": "Wache",
+"Sağlık": "Gesundheit"
 }

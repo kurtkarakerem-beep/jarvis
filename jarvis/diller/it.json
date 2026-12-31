@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "Posso farlo: ",
 "Şunu yapayım mı: {0}?": "Posso farlo: {0}?",
 "“Jarvis uyan” deyince kapalıyken de açıl": "Attivazione vocale con “Jarvis, svegliati”",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Ciao {0}, come va? Sono pronto.”"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Ciao {0}, come va? Sono pronto.”",
+"Kuşak": "Generazione",
+"Konuşma": "Dialoghi",
+"İşler": "Attività",
+"Deney": "Esperimento",
+"Nöbet": "Guardia",
+"Sağlık": "Salute"
 }

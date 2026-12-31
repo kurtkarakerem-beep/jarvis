@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "要我这样做吗：",
 "Şunu yapayım mı: {0}?": "要我做这件事吗：{0}？",
 "“Jarvis uyan” deyince kapalıyken de açıl": "当说出“Jarvis 醒醒”时，即使关闭也能唤醒",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“嘿 {0}，怎么样，一切都好吗？我准备好了。”"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“嘿 {0}，怎么样，一切都好吗？我准备好了。”",
+"Kuşak": "世代",
+"Konuşma": "对话",
+"İşler": "任务",
+"Deney": "实验",
+"Nöbet": "守卫",
+"Sağlık": "健康"
 }

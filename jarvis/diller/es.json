@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "¿Hago esto: ",
 "Şunu yapayım mı: {0}?": "¿Hago esto: {0}?",
 "“Jarvis uyan” deyince kapalıyken de açıl": "Actívate al decir “Jarvis, despierta” aunque estés apagado",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Hola {0}, ¿qué tal, todo bien? Estoy listo.”"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Hola {0}, ¿qué tal, todo bien? Estoy listo.”",
+"Kuşak": "Generación",
+"Konuşma": "Charlas",
+"İşler": "Tareas",
+"Deney": "Experimento",
+"Nöbet": "Guardia",
+"Sağlık": "Salud"
 }

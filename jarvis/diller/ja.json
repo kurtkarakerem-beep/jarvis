@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "これを実行しますか？",
 "Şunu yapayım mı: {0}?": "これを実行しますか：{0}？",
 "“Jarvis uyan” deyince kapalıyken de açıl": "「Jarvis, 起きて」でスリープ解除",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "「{0}さん、こんにちは。元気？準備はできてるよ。」"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "「{0}さん、こんにちは。元気？準備はできてるよ。」",
+"Kuşak": "世代",
+"Konuşma": "会話",
+"İşler": "処理",
+"Deney": "実験",
+"Nöbet": "見張り",
+"Sağlık": "健康"
 }

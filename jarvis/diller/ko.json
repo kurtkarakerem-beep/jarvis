@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "다음 작업을 수행할까요: ",
 "Şunu yapayım mı: {0}?": "다음 작업을 수행할까요: {0}?",
 "“Jarvis uyan” deyince kapalıyken de açıl": "“Jarvis, 일어나”라고 말하면 꺼진 상태에서도 켜기",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“안녕 {0}, 잘 지냈어? 준비됐어.”"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“안녕 {0}, 잘 지냈어? 준비됐어.”",
+"Kuşak": "세대",
+"Konuşma": "대화",
+"İşler": "작업",
+"Deney": "실험",
+"Nöbet": "감시",
+"Sağlık": "건강"
 }

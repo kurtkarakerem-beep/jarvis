@@ -498,5 +498,11 @@
 "Şunu yapayım mı: ": "Dois-je faire ceci : ",
 "Şunu yapayım mı: {0}?": "Dois-je faire ceci : {0} ?",
 "“Jarvis uyan” deyince kapalıyken de açıl": "Me réveiller même fermé quand je dis “Jarvis, réveille-toi”",
-"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Salut {0}, qu'est-ce que tu fais, ça va ? Je suis prêt.”"
+"“Selam {0}, ne yaptın, iyi misin? Ben hazırım.”": "“Salut {0}, qu'est-ce que tu fais, ça va ? Je suis prêt.”",
+"Kuşak": "Génération",
+"Konuşma": "Échanges",
+"İşler": "Tâches",
+"Deney": "Expérience",
+"Nöbet": "Garde",
+"Sağlık": "Santé"
 }
