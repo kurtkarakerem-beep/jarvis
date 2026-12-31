@@ -51,6 +51,7 @@ class Phone:
         self.vault, self.on_text, self.on_mouse, self.info, self.port = vault, on_text, on_mouse, info, port
         self.on_photo = lambda data, text: None
         self.on_homework = lambda mode, text, photos: None      # sonucu show_homework ile döner
+        self.tasks, self.on_task = lambda: [], lambda what, value: ""      # Dispatch panosu: satırlar; (ekle, dur, sil) -> söz
         self.server = None
         self.last_seen = 0.0
         self.bad = 0
@@ -117,6 +118,10 @@ class Phone:
         if self.running:
             self._push({"kim": "odev", "odev": found})
 
+    def tasks_changed(self):
+        if self.running:
+            self._push({"kim": "gorev"})
+
     def _push(self, event):
         with self.wake:
             self.count += 1
@@ -175,7 +180,9 @@ def make_handler(phone: Phone):
             elif path == "/api/olaylar" and self.allowed():
                 number = query.removeprefix("no=")
                 self.reply(200, {"olaylar": phone.since(int(number) if number.isdigit() else 0), **phone.info()})
-            elif path != "/api/olaylar":
+            elif path == "/api/gorevler" and self.allowed():
+                self.reply(200, {"gorevler": phone.tasks()})
+            elif path not in ("/api/olaylar", "/api/gorevler"):
                 self.reply(404, {"hata": "Yok"})
 
         def do_POST(self):
@@ -199,6 +206,11 @@ def make_handler(phone: Phone):
                 if not 0 < size <= 8000:
                     raise ValueError
                 body = json.loads(self.rfile.read(size))
+                if self.path == "/api/gorev":
+                    what = str(body["ne"])
+                    if what not in ("ekle", "dur", "sil"):
+                        raise ValueError
+                    return self.reply(200, {"soz": phone.on_task(what, str(body["deger"])[:2000] if what == "ekle" else int(body["deger"]))})
                 if self.path == "/api/komut":
                     phone.on_text(str(body["metin"])[:2000])
                 elif self.path == "/api/fare":

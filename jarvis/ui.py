@@ -475,6 +475,239 @@ class PhoneDialog(QDialog):
         self.accept()
 
 
+def qr_picture(words: str, side=300) -> QPixmap:
+    import cv2
+    image = cv2.copyMakeBorder(cv2.QRCodeEncoder.create().encode(words), 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=255)
+    h, w = image.shape
+    return QPixmap.fromImage(QImage(image.tobytes(), w, h, w, QImage.Format.Format_Grayscale8)).scaled(w * (side // w), h * (side // h))
+
+
+class WirelessDialog(QDialog):
+    """Android telefonu kablosuz hata ayıklamayla eşler: telefon ekrandaki kodu okutur, kablo gerekmez."""
+    done_ = pyqtSignal(str, str)         # telefonun adı, sorun
+
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core, self.turn = core, 0
+        self.setWindowTitle("Telefonu kablosuz bağla")
+        self.setFixedWidth(470)
+        self.code, self.status = label(""), label("", "state", True)
+        for w in (self.code, self.status):
+            w.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.follow = QCheckBox("Yeni mesaj gelince kimden geldiğini söyle")
+        self.follow.setChecked(core.settings["mesaj_haber"])
+        self.follow.toggled.connect(lambda on: core.settings.update(mesaj_haber=on))
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(12)
+        for w in (label("Telefonu kablosuz bağla", "title"),
+                  label("Android 11 ve üstü, bilgisayarla aynı Wi-Fi'da. Telefonda: Ayarlar > Geliştirici seçenekleri > Kablosuz hata ayıklama'yı aç > “Cihazı QR koduyla eşle” > bu kodu okut. "
+                        "Kamera uygulamasıyla değil, oradaki okuyucuyla.", "dim", True), self.code, self.status, self.follow,
+                  label("Eşlenen bilgisayar telefonunu görebilir ve kullanabilir; yalnız kendi ev ağında aç, bu kodu kimseye gösterme. Mesajların bu bilgisayarda okunur; "
+                        "Jarvis'ten özetlemesini ya da sesli okumasını istersen metin Gemini'ye gider. Doğrulama kodları okunmaz.", "dim", True)):
+            box.addWidget(w)
+        row = QHBoxLayout()
+        row.addWidget(button("Kablosuzu kapat", self.off))
+        row.addWidget(button("Yeni kod", self.renew))
+        ok = button("Tamam", self.accept, "primary")
+        ok.setDefault(True)                 # Enter bağlantıyı kapatmasın
+        row.addWidget(ok)
+        box.addLayout(row)
+        self.done_.connect(self._done)
+        self.finished.connect(lambda _: setattr(self, "turn", -1))
+        if core.settings["kablosuz_ad"]:
+            self.status.setText("Telefonun kablosuz bağlı." if core.droid.state == "device" and core.droid.wireless else "Bir telefon eşlenmiş. Aynı Wi-Fi'da olunca kendiliğinden bağlanır.")
+        else:
+            self.renew()
+
+    def renew(self):
+        if not self.core.droid.folder:
+            self.status.setText("Önce scrcpy gerekiyor: github.com/Genymobile/scrcpy sayfasından Windows sürümünü indir, klasörü masaüstüne çıkar.")
+            return
+        self.turn += 1
+        turn, (name, word, words) = self.turn, self.core.droid.invite()
+        self.code.setPixmap(qr_picture(words))
+        self.status.setText("Kodu okutmanı bekliyorum…")
+
+        def work():
+            try:
+                found, wrong = self.core.droid.pair(name, word, lambda: self.turn == turn), ""
+                wrong = "" if found else "Kod okutulmadı. “Yeni kod”a bas, bir daha deneyelim."
+            except tools.ToolError as e:
+                found, wrong = "", str(e)
+            if self.turn == turn:
+                self.done_.emit(found, wrong)
+        threading.Thread(target=work, daemon=True, name="kablosuz-esle").start()
+
+    def _done(self, name, wrong):
+        if wrong:
+            self.status.setText(wrong)
+            return
+        self.core.settings.update(kablosuz_ad=name)
+        self.core.droid.start()
+        self.code.clear()
+        self.status.setText("Eşlendi. Birkaç saniye içinde bağlanır, kabloya gerek yok.")
+
+    def off(self):
+        self.turn += 1
+        self.core.settings.update(kablosuz_ad="")
+        threading.Thread(target=self.core.droid.unpair, daemon=True, name="kablosuz-kapat").start()
+        self.accept()
+
+
+class MailDialog(QDialog):
+    """E-posta kutusunu uygulama şifresiyle bağlar. Şifreyi kullanıcı kendisi yapıştırır."""
+    done_ = pyqtSignal(str)
+
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core = core
+        self.setWindowTitle("E-posta bağla")
+        self.setFixedWidth(480)
+        self.address, self.word = QLineEdit(core.vault.get("posta").get("adres", "")), QLineEdit()
+        self.address.setPlaceholderText("Gmail, Yahoo ya da Yandex adresin")
+        self.word.setPlaceholderText("Bağlı. Değiştirmek için yenisini yapıştır" if core.mail.ready else "16 harfli uygulama şifresi")
+        self.word.setEchoMode(QLineEdit.EchoMode.Password)
+        self.status, self.go = label("", "state", True), button("Dene ve bağla", self.save, "primary")
+        self.go.setDefault(True)
+        form = QFormLayout()
+        form.setSpacing(12)
+        form.addRow("Adresin", self.address)
+        form.addRow("Uygulama şifresi", self.word)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(12)
+        box.addWidget(label("E-posta bağla", "title"))
+        box.addWidget(label("Hesap şifreni yazma. Google hesabında iki adımlı doğrulama açıkken “Uygulama şifreleri” sayfasından Jarvis için ayrı bir şifre al ve buraya yapıştır; istediğin an oradan iptal edersin.", "dim", True))
+        box.addWidget(button("Uygulama şifreleri sayfasını aç", lambda: tools.open_url("https://myaccount.google.com/apppasswords")), alignment=Qt.AlignmentFlag.AlignLeft)
+        box.addLayout(form)
+        box.addWidget(self.status)
+        box.addWidget(label("Şifre bu bilgisayarda şifreli saklanır, yalnız posta sunucusuna gider. İletiler okundu olmaz. Okutur ya da özetletirsen metin Gemini'ye gider. Jarvis e-postayı hep sana gösterip onayını alarak gönderir.", "dim", True))
+        row = QHBoxLayout()
+        row.addWidget(button("Bağlantıyı kaldır", self.off))
+        row.addStretch()
+        row.addWidget(button("Kapat", self.reject))
+        row.addWidget(self.go)
+        box.addLayout(row)
+        self.done_.connect(self._done)
+
+    def save(self):
+        address, word = self.address.text(), self.word.text()
+        self.go.setEnabled(False)
+        self.status.setText("Deniyorum…")
+
+        def work():
+            try:
+                self.core.mail.save(address, word)
+                wrong = ""
+            except tools.ToolError as e:
+                wrong = str(e)
+            except Exception as e:
+                wrong = f"Bağlanamadım: {type(e).__name__}"
+            self.done_.emit(wrong)
+        threading.Thread(target=work, daemon=True, name="eposta-dene").start()
+
+    def _done(self, wrong):
+        self.go.setEnabled(True)
+        self.word.clear()
+        self.status.setText(wrong or "Bağlandı. “Maillerimi oku” de.")
+
+    def off(self):
+        self.core.mail.forget()
+        self.accept()
+
+
+class DispatchDialog(QDialog):
+    """Görev panosu: iş ver, sürenleri gör, sonucu oku, durdur. Açıkken ana pencere kullanılabilir."""
+
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core, self.shown = core, None
+        self.setWindowTitle("Dispatch")
+        self.setMinimumSize(720, 560)
+        self.wish, self.note = QLineEdit(), label("Birkaç işi noktalı virgülle ayır. Araştırma ve yazı arka planda yürür, ekran işleri sırayla yapılır.", "dim", True)
+        self.wish.setPlaceholderText("Örneğin: güneş enerjisini araştır, bir sayfa özetle")
+        self.wish.returnPressed.connect(self.give)
+        self.list, self.detail = QListWidget(), QPlainTextEdit()
+        self.list.setWordWrap(True)
+        self.detail.setReadOnly(True)
+        self.detail.setPlaceholderText("Bir işi seç, sonucu burada görünür.")
+        self.list.currentItemChanged.connect(lambda *_: self.read())
+        row, low = QHBoxLayout(), QHBoxLayout()
+        row.addWidget(self.wish, 1)
+        row.addWidget(button("Ver", self.give, "primary"))
+        self.stop_button, self.drop_button = button("Durdur", self.halt), button("Panodan kaldır", self.drop)
+        for w in (self.stop_button, self.drop_button):
+            low.addWidget(w)
+            w.setAutoDefault(False)
+        low.addStretch()
+        low.addWidget(button("Kapat", self.close))
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(12)
+        box.addWidget(label("Dispatch", "title"))
+        box.addLayout(row)
+        box.addWidget(self.note)
+        box.addWidget(self.list, 3)
+        box.addWidget(self.detail, 4)
+        box.addLayout(low)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.fill)
+        self.timer.start(600)
+        self.fill()
+
+    def _job(self):
+        item = self.list.currentItem()
+        return next((j for j in self.shown or [] if item and j["no"] == item.data(256)), None)
+
+    def fill(self):
+        from .gorevler import STATES
+        rows = self.core.board.rows()
+        if rows == self.shown:
+            return
+        kept, self.shown = self.list.currentItem() and self.list.currentItem().data(256), rows
+        self.list.blockSignals(True)
+        self.list.clear()
+        for j in rows:
+            item = QListWidgetItem(f"{j['is']}\n{STATES[j['durum']]} · {j['zaman']} · {'arka planda' if j['yer'] == 'arka' else 'ekranda'}")
+            item.setData(256, j["no"])
+            self.list.addItem(item)
+            if j["no"] == kept:
+                self.list.setCurrentItem(item)
+        if self.list.currentItem() is None and rows:
+            self.list.setCurrentRow(0)
+        self.list.blockSignals(False)
+        self.read()
+
+    def read(self):
+        job = self._job()
+        text = (job["sonuc"] or "Henüz sonuç yok.") + (f"\n\nDosya: {job['dosya']}" if job.get("dosya") else "") if job else ""
+        if text != self.detail.toPlainText():
+            self.detail.setPlainText(text)
+        busy = bool(job) and job["durum"] in ("bekliyor", "suruyor")
+        self.stop_button.setEnabled(busy)
+        self.drop_button.setEnabled(bool(job) and not busy)
+
+    def give(self):
+        text = self.wish.text().strip()
+        if text:
+            self.wish.clear()
+            self.note.setText(self.core.give_job(text))
+            self.fill()
+
+    def halt(self):
+        job = self._job()
+        if job:
+            self.note.setText(self.core.stop_job(job["no"]))
+            self.fill()
+
+    def drop(self):
+        job = self._job()
+        if job:
+            self.core.board.remove(job["no"])
+            self.fill()
+
+
 class ChatPanel(Panel):
     def __init__(self, parent):
         super().__init__(parent, "sohbet", "Sohbet")
@@ -635,7 +868,7 @@ class MainWindow(QMainWindow):
         self.mode_menu.aboutToShow.connect(self._fill_modes)
         self.card_menu = self.more.addMenu("Kartlar")
         self.card_menu.aboutToShow.connect(self._fill_cards)
-        for row in (("Etrafı tara", lambda: self.core.submit("etrafı tara")), ("Hologram", lambda: self.show_holo(self.holo.isHidden())), ("Fotoğraf çek", lambda: self.core.submit("fotoğraf çek")),
+        for row in (("Dispatch", self.open_dispatch), ("Telefonu kablosuz bağla", self.open_wireless), ("E-posta bağla", self.open_mail), None, ("Etrafı tara", lambda: self.core.submit("etrafı tara")), ("Hologram", lambda: self.show_holo(self.holo.isHidden())), ("Fotoğraf çek", lambda: self.core.submit("fotoğraf çek")),
                             ("Görsel oluştur", self.open_draw), ("Dünya kameraları", self.open_cameras), None, ("Sustur\tF5", self.core.stop_all), ("Fotoğraf gönder", self.pick_photo),
                             ("Kendine özellik ekle", self.open_skills), ("Fizik deneyi", lambda: self.core.submit("eğik atış deneyi")), ("Sağlık raporu", lambda: self.core.submit("sağlık raporu")),
                             ("Çalışma ekranı", lambda: self.work_on(1, self.desks[1].isHidden())), ("Sade ekran, komuta masası", lambda: self.set_plain(not self.hud.plain)), ("Nöbet tut, bitir", lambda: self.core.submit("nöbeti bitir" if self.core.motion else "nöbet tut")), ("Ders yardımcısı aç, kapat", lambda: self.core.submit("ders yardımcısını " + ("kapat" if self.core.tutoring else "aç"))),
@@ -995,6 +1228,19 @@ class MainWindow(QMainWindow):
         PhoneDialog(self, self.core).exec()
         self.top["phone"].set("Telefon", self.core.phone.running)
 
+    def open_wireless(self):
+        WirelessDialog(self, self.core).exec()
+
+    def open_mail(self):
+        MailDialog(self, self.core).exec()
+
+    def open_dispatch(self):
+        if getattr(self, "pano", None) is None:
+            self.pano = DispatchDialog(self, self.core)
+        self.pano.show()
+        self.pano.raise_()
+        self.pano.activateWindow()
+
     def open_meeting(self):
         self.input.setText("Toplantı yapın: ")
         self.input.setFocus()
@@ -1224,6 +1470,7 @@ class MainWindow(QMainWindow):
         c.marks.connect(self._marks)
         c.picture_in.connect(self._show_picture)
         c.model_in.connect(self._show_model)
+        c.on_table = lambda: (self.holo.photo[0], dict(self.holo.shifts)) if self.holo.model == "foto" and self.holo.photo else ("", {}) if self.holo.isHidden() else (self.holo.model, {})
         self.lock_cover = guardian.Lock(c.open_lock)
         c.barred.connect(self._bar)
         c.gaze.connect(self.core_view.face_at)
@@ -1678,6 +1925,8 @@ class MainWindow(QMainWindow):
             self.full_screen()
         elif action == "telefon":
             QTimer.singleShot(0, self.open_phone)
+        elif action in ("kablosuz", "eposta", "dispatch"):
+            QTimer.singleShot(0, {"kablosuz": self.open_wireless, "eposta": self.open_mail, "dispatch": self.open_dispatch}[action])
         elif action == "odak_haber":
             self.show_card("haber").highlight()
             self.refresh_info()

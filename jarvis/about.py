@@ -21,7 +21,7 @@ ABOUT = (
     ("Yapay zekâ", (("Google Gemini", "Sohbet, canlı konuşma, görme ve karakterlerin sesi."), ("Whisper, faster-whisper", "İnternetsiz ses tanıma ve “Mikrofonu aç Jarvis”. MIT."),
                     ("MediaPipe, OpenCV", "El izleme, 3 boyutlu yüz, kamera ve karekod. Apache 2.0."), ("YuNet, SFace", "Yüz bulma (MIT) ve yüz tanıma (Apache 2.0). Bilgisayardan çıkmaz."), ("Pollinations", "Görsel oluşturma."))),
     ("Görüntü ve müzik", (("Ekran, kartlar, hologramlar", "Hazır resim yok. Hepsi bu uygulama için kodla çiziliyor."), ("Amblem", "Büyük bir J. Bu uygulama için tasarlandı, kodla çiziliyor."), ("Arka ses", "Hazır müzik değil, açılınca hesaplanan tonlar. Telifi yok."))),
-    ("Bilgi kaynakları", (("MET Norway, Open-Meteo", "Hava durumu ve şehir arama."), ("TRT Haber", "Haberler."), ("USGS", "Depremler."),
+    ("Bilgi kaynakları", (("MET Norway, Open-Meteo", "Hava durumu ve şehir arama."), ("TRT Haber", "Haberler."), ("USGS, AFAD", "Depremler."), ("TCMB, Google Haberler, Vikipedi", "Yalan haber dedektörü ve araştırma."),
                           ("Dünya kameraları", "Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights [2019]. Finlandiya: Fintraffic / digitraffic.fi, CC BY 4.0. Singapur: data.gov.sg. Yeni Zelanda: NZ Transport Agency Waka Kotahi. İzlanda: Vegagerðin. Türkiye: belediyelerin kendi yayın sayfaları."))),
     ("Yazılım", (("Python 3.12, PyQt6", "Uygulama ve arayüz. Visual Studio kullanılmadı."), ("NumPy, Pillow, mss, sounddevice, psutil, pycaw, pywin32, comtypes, requests", "Ses, görüntü ve Windows denetimi."), ("scrcpy, adb", "Kabloyla bağlı Android telefon. Apache 2.0."))),
 )

@@ -63,12 +63,22 @@ article .uyari { padding:0 14px 12px; color:#ffb35c; font-size:14px; }
 article .alt { display:flex; border-top:1px solid var(--line); }
 article .alt button { flex:1; border:0; background:none; color:var(--main); font-size:15px; }
 article .alt button + button { border-left:1px solid var(--line); border-radius:0; }
+/* dispatch */
+#dispatch { padding:0; }
+#isler { flex:1; overflow-y:auto; padding:12px 14px; overscroll-behavior:contain; }
+#isler article { margin-bottom:8px; border-left:3px solid var(--line); }
+#isler article[data-d=suruyor], #isler article[data-d=bekliyor] { border-left-color:var(--main); }
+#isler article[data-d=bitti] { border-left-color:var(--accent); }
+#isler article[data-d=olmadi] { border-left-color:#ffb35c; }
+#isler h3 { padding-bottom:2px; }
+#isler .kucuk { padding:0 14px 10px; }
+#isler .sonuc { padding:0 14px 12px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:15px; }
 /* kumanda */
 #kumanda { overflow-y:auto; padding:14px; }
 #pad { height:26dvh; min-height:150px; border:1px solid var(--line); background:var(--card); touch-action:none; display:flex; align-items:center; justify-content:center; text-align:center;
   color:var(--dim); font-size:14px; padding:20px; user-select:none; -webkit-user-select:none; }
 #dugmeler { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
-nav { display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+nav { display:grid; grid-template-columns:repeat(4,1fr); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
 nav button { border:0; border-radius:0; background:none; color:var(--dim); min-height:54px; border-top:2px solid transparent; }
 nav button.on { color:var(--text); border-color:var(--main); }
 body.klavye #sahne { height:76px; min-height:76px; } body.klavye #figur, body.klavye #kisiler { display:none; }
@@ -108,6 +118,14 @@ body.klavye #sahne { height:76px; min-height:76px; } body.klavye #figur, body.kl
     <p class="kucuk" id="odevnot">Fotoğraf ve soru Google Gemini'ye gider. Yanılabilir, önemli ödevde sonucu denetle.</p>
     <div id="sonuc"></div>
   </section>
+  <section id="dispatch" hidden>
+    <div id="isler" aria-live="polite"></div>
+    <p class="kucuk" id="isnot" style="padding:0 14px">Birkaç işi noktalı virgülle ayır. Araştırma ve yazı arka planda yürür.</p>
+    <form class="yaz" id="isver">
+      <input id="is" autocomplete="off" enterkeyhint="send" placeholder="Bilgisayara iş ver" aria-label="Yeni iş">
+      <button class="dolu">Ver</button>
+    </form>
+  </section>
   <section id="kumanda" hidden>
     <div id="pad">Parmağını gezdir: imleç. Dokun: tıkla. İki parmak: kaydır. Uzun bas: sağ tık.</div>
     <div id="dugmeler">
@@ -129,6 +147,7 @@ body.klavye #sahne { height:76px; min-height:76px; } body.klavye #figur, body.kl
 </main>
 <nav>
   <button data-g="s-sohbet" class="on">Sohbet</button>
+  <button data-g="dispatch">Dispatch</button>
   <button data-g="odev">Ödev</button>
   <button data-g="kumanda">Kumanda</button>
 </nav>
@@ -149,11 +168,32 @@ function git(ad) {
   $$('main > section').forEach(s => s.hidden = s.id !== ad);
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.g === ad));
   if (ad === 's-sohbet') $('#sohbet').scrollTop = 1e9;
+  if (ad === 'dispatch') isleriAl();
 }
 $$('nav button').forEach(b => b.onclick = () => git(b.dataset.g));
 $$('[data-s]').forEach(b => b.onclick = () => soyle(b.dataset.s));
 $$('[data-y]').forEach(b => b.onclick = () => { git('s-sohbet'); $('#yazi').value = b.dataset.y; $('#yazi').focus(); });
-$('form').onsubmit = e => { e.preventDefault(); const m = $('#yazi').value.trim(); $('#yazi').value = ''; if (m) { soyle(m); uyan(6); } };
+// dispatch
+const HAL = { bekliyor: 'Sırada', suruyor: 'Sürüyor', bitti: 'Bitti', olmadi: 'Olmadı', durdu: 'Durduruldu' }, acik = new Set();
+async function isleriAl() {
+  if ($('#dispatch').hidden) return;
+  try { const c = await istek('/api/gorevler'); if (c.ok) isleriCiz((await c.json()).gorevler); } catch { durum('Bilgisayara ulaşılamıyor.'); }
+}
+async function isYap(ne, deger) {
+  try { const c = await istek('/api/gorev', { ne, deger }), v = await c.json(); $('#isnot').textContent = v.soz || v.hata || ''; isleriAl(); return c.ok; }
+  catch { $('#isnot').textContent = 'Bilgisayara ulaşılamıyor.'; return false; }
+}
+function isleriCiz(liste) {
+  $('#isler').replaceChildren(...(liste.length ? liste.map(j => {
+    const a = yap('article'), surer = j.durum === 'suruyor' || j.durum === 'bekliyor', alt = yap('div', undefined, 'alt'); a.dataset.d = j.durum;
+    a.append(yap('h3', j.is), yap('p', `${HAL[j.durum]} · ${j.zaman} · ${j.yer === 'arka' ? 'arka planda' : 'ekranda'}`, 'kucuk'));
+    if (acik.has(j.no) && j.sonuc) a.append(yap('div', j.sonuc, 'sonuc'));
+    if (j.sonuc) { const g = yap('button', acik.has(j.no) ? 'Gizle' : 'Sonucu göster'); g.onclick = () => { acik.has(j.no) ? acik.delete(j.no) : acik.add(j.no); isleriCiz(liste); }; alt.append(g); }
+    const d = yap('button', surer ? 'Durdur' : 'Kaldır'); d.onclick = () => isYap(surer ? 'dur' : 'sil', j.no); alt.append(d); a.append(alt); return a;
+  }) : [yap('p', 'Henüz iş yok. Örnek: güneş enerjisini araştır, bir sayfa özetle.', 'kucuk')]));
+}
+$('#isver').onsubmit = async e => { e.preventDefault(); const m = $('#is').value.trim(); if (m && await isYap('ekle', m)) { $('#is').value = ''; uyan(4); } };
+$('#s-sohbet form').onsubmit = e => { e.preventDefault(); const m = $('#yazi').value.trim(); $('#yazi').value = ''; if (m) { soyle(m); uyan(6); } };
 if (window.visualViewport) visualViewport.onresize = () => document.body.classList.toggle('klavye', visualViewport.height < screen.height * .62);
 
 // Jarvis'in bedeni
@@ -184,6 +224,7 @@ function oku(m) { if (!sesli || !window.speechSynthesis) return; const u = new S
 
 function ekle(o, yeni) {
   if (o.kim === 'odev') { odevGeldi(o.odev, yeni); return; }
+  if (o.kim === 'gorev') { if (yeni) isleriAl(); return; }
   const p = yap('p', o.metin, o.kim), s = $('#sohbet');
   s.append(p); s.scrollTop = s.scrollHeight;
   while (s.children.length > 80) s.firstChild.remove();

@@ -265,9 +265,9 @@ def solid(kind, w, h, d) -> np.ndarray:
     return np.concatenate(rows) * (w, h, d)
 
 
-def build(spec) -> list[Part]:
-    """Gemini'nin tarifinden parçalar. Bozuk ya da ölçüsüz sayılar düzeltilir, bütün ekrana sığdırılır."""
-    parts = []
+def pieces(spec) -> list[tuple]:
+    """Tarifteki geçerli parçalar: (tarif, ölçü, yerine koyan işlev). Çizim ve STL aynı yeri kullanır."""
+    out = []
     for item in (spec.get("parcalar") or [])[:40]:
         try:
             n = {k: float(item.get(k) or 0) for k in NUMBERS}
@@ -276,16 +276,31 @@ def build(spec) -> list[Part]:
         if item.get("sekil") not in SHAPES or not all(map(math.isfinite, n.values())):
             continue
         size = [max(.012, min(4.0, abs(n[k]))) for k in ("en", "boy", "derinlik")]
-        lines = tilt(solid(item["sekil"], *size), math.radians(n["don_x"]), math.radians(n["don_z"]))
-        a = math.radians(n["don_y"])
-        lines = lines @ np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]).T
-        at = np.clip([n["x"], n["y"], n["z"]], -4, 4)
-        parts.append((str(item.get("ad") or "Parça")[:32], lines + at, np.array([n["cek_x"], n["cek_y"], n["cek_z"]]), bool(item.get("ic")), str(item.get("gorev") or "")[:90]))
-    if len(parts) < 2:
-        return []
-    every = np.concatenate([p[1].reshape(-1, 3) for p in parts])
+
+        def place(points, n=n):
+            a = math.radians(n["don_y"])
+            points = tilt(points, math.radians(n["don_x"]), math.radians(n["don_z"])) @ np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]).T
+            return points + np.clip([n["x"], n["y"], n["z"]], -4, 4)
+        out.append((item, size, place))
+    return out
+
+
+def fit(spec) -> tuple[np.ndarray, float]:
+    """Modelin ekrana sığması için (orta, ölçek). Elle yapılan tasarım kaymasın diye olduğu yerde durur."""
+    if spec.get("tasarim"):
+        return np.zeros(3), 1.0
+    every = np.concatenate([place(solid(item["sekil"], *size)).reshape(-1, 3) for item, size, place in pieces(spec)])
     middle = (every.min(0) + every.max(0)) / 2
-    share = .88 / max(1e-3, float(np.linalg.norm(every - middle, axis=1).max()))
+    return middle, .88 / max(1e-3, float(np.linalg.norm(every - middle, axis=1).max()))
+
+
+def build(spec) -> list[Part]:
+    """Gemini'nin tarifinden parçalar. Bozuk ya da ölçüsüz sayılar düzeltilir, bütün ekrana sığdırılır."""
+    parts = [(str(item.get("ad") or "Parça")[:32], place(solid(item["sekil"], *size)), np.array([float(item.get(k) or 0) for k in ("cek_x", "cek_y", "cek_z")]), bool(item.get("ic")), str(item.get("gorev") or "")[:90])
+             for item, size, place in pieces(spec)]
+    if len(parts) < (1 if spec.get("tasarim") else 2):
+        return []
+    middle, share = fit(spec)
     out, told = [], set()
     for name, lines, pull, inside, job in parts:
         lines = (lines - middle) * share

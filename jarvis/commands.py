@@ -63,7 +63,7 @@ class CommandRouter:
         self.settings, self.timers, self.confirm, self.ui = settings, timers, confirm, ui_action
         self.place, self.new_skill, self.agenda = place, new_skill, agenda
         self.modes = None   # Core doldurur
-        self.alarm = self.simulate = self.scan = self.sentry = self.emergency = self.word_model = self.archive = self.from_photo = self.photo = self.persona = self.war = self.waking = self.meeting = self.world = self.tutor = self.hold = self.see_always = self.ideas = self.process = self.play = self.sketch = self.draw = self.end_meeting = self.note = self.desk = self.phone_resume = self.phone_use = self.phone_screen = self.take = self.tasks = self.let_go = self.face = self.guest = self.forget_faces = self.face_model = self.own_volume = self.air = self.update = lambda *a, **k: None   # Core doldurur
+        self.messages = self.follow = self.verify = self.books = self.shape = self.export = self.job = self.stop_jobs = self.alarm = self.simulate = self.scan = self.sentry = self.emergency = self.word_model = self.archive = self.from_photo = self.photo = self.persona = self.war = self.waking = self.meeting = self.world = self.tutor = self.hold = self.see_always = self.ideas = self.process = self.play = self.sketch = self.draw = self.end_meeting = self.note = self.desk = self.phone_resume = self.phone_use = self.phone_screen = self.take = self.tasks = self.let_go = self.face = self.guest = self.forget_faces = self.face_model = self.own_volume = self.air = self.update = lambda *a, **k: None   # Core doldurur
         self.games = games.Games()
         self.radar, self.done = None, lambda name, detail, good: None     # Core bağlar
         self.smart = lambda: False      # Gemini hazırsa bulunamayan uygulama adları ona sorulur
@@ -76,6 +76,10 @@ class CommandRouter:
             (HOLD + r"(?:\s*[:,]\s*|\s+(?:ve|simdi)\s+|\s+)(?P<q>.{4,})$", lambda m, t: (self.hold(True), self.take(self._span(m, t, "q")))[1]),
             (r"^(?:bilgisayari(?:n|mi|min)? )?kontrol(?:u|unu)?(?: sen)?(?: eline)? (?:al|devral)(?:\s*[:,]\s*|\s+(?:ve|sonra)\s+|\s+)(?P<q>.{4,})$", lambda m, t: self.take(self._span(m, t, "q"))),
             (r"^(?:bilgisayari(?:n|mi|min)? )?(?:kontrol(?:u|unu)?(?: sen)?(?: eline)? (?:al|devral)|devral)$|^(?:simdi )?ne yapacagimi tahmin et$|^bana (?:bir )?oneri ver$", lambda m, t: self.take("")),
+            (r"^dispatch(?:['’]?(?:i|e|in))?(?: (?:ac|goster|gec))?$|^gorev (?:panosu|panosunu|merkezi)(?: ac| goster)?$", lambda m, t: self._ui("dispatch", "Görev panon karşında.")),
+            (r"^dispatch(?:['’]?e)?(?: ver)?\s*[:,]?\s+(?P<q>.{4,})$", lambda m, t: self.job(self._span(m, t, "q"))),
+            (r"^arka planda\s*[:,]?\s+(?P<q>.{4,})$", lambda m, t: self.job(self._span(m, t, "q"), True)),
+            (r"^(?:butun |tum )?gorevleri (?:durdur|iptal et|birak)$|^dispatch(?:['’]?i)? durdur$", lambda m, t: self.stop_jobs()),
             (r"^(?:yeni )?gorev(?: ver| ekle)?\s*[:,]\s*(?P<q>.{4,})$", lambda m, t: self.take(self._span(m, t, "q"))),
             (r"^gorev(?:ler|lerim|lerin)(?: (?:neler|ne|listele|goster))?$", lambda m, t: self.tasks()),
             (LET_GO + r"|^gorev(?:i|leri) (?:durdur|iptal et|birak)$", lambda m, t: self.let_go()),
@@ -107,7 +111,19 @@ class CommandRouter:
             (CARD, lambda m, t: self._card(m["k"], m["w"])),
             (r"^tam ekran( yap| ol)?$", lambda m, t: self._ui("tam_ekran", "Tamam.")),
             (r"^telefon(u|umu)? (bagla|bagla(n|ntisini ac))$|^telefon baglantisi( ac)?$", lambda m, t: self._ui("telefon", "Kodu telefonunla okut.")),
-            # kabloyla bağlı telefon
+            (r"^telefon(?:u|umu)? kablosuz (?:bagla|baglan|kullan)$|^kablosuz (?:telefon|baglan|telefon bagla)(?: ac)?$|^kablosuz (?:telefon )?(?:baglantisini|baglantiyi) (?:ac|kapat)$", lambda m, t: self._ui("kablosuz", "Kodu telefonundan okut, kabloya gerek kalmasın.")),
+            # mesajlar ve e-posta
+            (r"^(?:benim )?(?:yeni )?(?P<k>whatsapp|vatsap|sms|instagram|telegram)(?:['’]?(?:ta|da|tan|dan|taki|daki))? (?:yeni )?(?:mesaj(?:lar|larim|larimi|larini|i|im|imi)?(?: (?:oku|kontrol et|goster|soyle|var mi|ne|neler))?|ne var|kim yazmis|kim yazdi)$", lambda m, t: self.messages(m["k"])),
+            (r"^(?:benim )?(?:yeni |gelen )?mesaj(?:lar|larim|larimi|im|imi)? (?:oku|kontrol et|goster|soyle|var mi|neler)$|^(?:bana )?(?:kim|kimler) (?:yazmis|mesaj atmis|yazdi|mesaj atti)$", lambda m, t: self.messages("hepsi")),
+            (r"^(?:benim )?(?:yeni |gelen )?(?:mail|e-?posta|e posta|gmail)(?:ler|lar|lerim|larim|lerimi|larimi|im|imi|m|mi)? (?:oku|kontrol et|goster|soyle|var mi|neler)$", lambda m, t: self.messages("posta")),
+            (r"^mesaj(?:lar|larimi|larim|imi)? (?:takip et|izle|haber ver)$|^(?:yeni )?mesaj gelince (?:haber ver|soyle)$|^mesaj takibi(?:ni)? (?:ac|baslat)$", lambda m, t: self.follow(True)),
+            (r"^mesaj(?:lar|larimi|larim)? (?:takip etme|izleme|haber verme)$|^mesaj takibi(?:ni)? (?:kapat|birak|durdur)$", lambda m, t: self.follow(False)),
+            (r"^(?:mail|e-?posta|e posta|gmail)(?:im|imi|m|mi|yi|i)? (?:bagla|ekle|bagla(?:nti)?sini ac|kaldir)$", lambda m, t: self._ui("eposta", "E-posta kutunu bağlayalım.")),
+            # yalan haber dedektörü, kitaplık
+            (r"^(?:ekrandaki |sence )?(?:bu|su) (?:haber|iddia|paylasim|tweet|gonderi)(?:yi|i)? (?:dogru mu|yalan mi|gercek mi|dogrula|kontrol et)$|^(?:yalan haber (?:dedektoru|mi)(?: ac)?|haberi dogrula)$", lambda m, t: self.verify("")),
+            (r"^(?:sunu|haberi|iddiayi) dogrula\s*[:,]?\s+(?P<q>.{6,})$|^(?P<k>.{8,}?) (?:haberi|iddiasi) (?:dogru|yalan|gercek) m[iu]$", lambda m, t: self.verify(self._span(m, t, "q" if m["q"] else "k"))),
+            (r"^(?:kitapligimi|kitaplarimi|kitapligi|rafimi|kitap rafimi) (?:tara|tani|kaydet)$", lambda m, t: self.books()),
+            # kabloyla ya da kablosuz bağlı telefon
             (r"^telefon(?:u|umu|un|umun)? (?:ekrani(?:ni|mi)? )?(?:yansit|goster)$|^telefon(?:un|umun)? ekrani(?:ni)?(?: ac)?$", lambda m, t: self.phone_screen(True)),
             (r"^telefon(?:un|umun)? ekrani(?:ni)? (?:kapat|gizle)$|^(?:telefonu(?:mu)? )?yansitmayi (?:kapat|durdur)$", lambda m, t: self.phone_screen(False)),
             (r"^telefon(?:u|umu|un|umun)? (?:kontrolunu )?(?:kontrol et|yonet|kullan|eline al|devral)$", lambda m, t: self.phone_use("")),
@@ -120,6 +136,10 @@ class CommandRouter:
             (r"^(?:hologrami|isik masasini) (?P<w>kapat|buyut|kucult|ayir|birlestir|degistir)$", lambda m, t: self._holo({"degistir": "sonraki"}.get(m["w"], m["w"]))),
             (r"^(?:hologrami |onu |bunu )?parcalar(?:in)?a ayir$|^parcalarini goster$", lambda m, t: self.from_photo(True) or self._holo("ayir")),
             (r"^(?:hologrami |onu |bunu |parcalari )(?:geri )?birlestir$", lambda m, t: self._holo("birlestir")),
+            (r"^(?:yeni |bos )tasarim(?: (?:yap|ac|baslat))?$|^tasarimi (?:temizle|sifirla)$", lambda m, t: self.shape("yeni")),
+            (r"^(?:bir |bir tane )?(?P<w>kup|kutu|kure|top|silindir|koni|halka|simit|tup|boru) (?:ekle|koy|olustur)$", lambda m, t: self.shape("ekle", m["w"])),
+            (r"^(?:son )?parcayi (?P<w>sil|buyut|kucult|uzat|kisalt)$", lambda m, t: self.shape(m["w"])),
+            (rf"^(?:bu |su )?(?:modeli|hologrami|tasarimi) (?:{_NUM} (?:cm|santim|santimetre)(?: olarak)? )?(?P<w>yazdir|bas|kaydet|yaziciya gonder|3d yaziciya gonder|3 boyutlu yazdir|stl yap|stl olarak kaydet)$", lambda m, t: self.export(number(m["n"]) if m["n"] else 8, "kaydet" not in m["w"] and "stl" not in m["w"])),
             (r"^(?:hologramlar|modeller)(?:im|imi)?(?: (?:neler|listele|goster))?$|^hangi hologramlar var$", lambda m, t: self._holo_list()),
             (r"^(?P<q>deriyi|kaslari|iskeleti|organlari|ic organlari|damarlari|sinirleri|butun katmanlari) goster$", lambda m, t: self._layer(m["q"])),
             (r"^el(?:im|imle|le)? (?:kontrolu )?(?:fareyi|bilgisayari) (?:yonetsin|yonet|yonetmek istiyorum|kontrol etsin)$", lambda m, t: self._hand("bilgisayar")),

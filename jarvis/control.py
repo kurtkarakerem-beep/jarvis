@@ -333,10 +333,12 @@ class Dispatch:
         self.work, self.tell, self.reply, self._cut = work, tell, reply, stop
         self.waiting: list[tuple] = []
         self.now, self._lock, self._turn, self.past = None, threading.Lock(), 0, []
+        self.event = lambda what, task="", answer="", good=True: None        # Dispatch panosu dinler: ekle, basla, bitti, dur
 
     def add(self, task: str, words="") -> str:
         """words: kullanıcının kendi ağzından çıkan söz; tehlikeli düğmeler buna göre sorulur."""
         task = " ".join(task.split())[:600]
+        self.event("ekle", task)
         with self._lock:
             self.waiting.append((task, words))
             place = len(self.waiting) + bool(self.now)
@@ -357,15 +359,19 @@ class Dispatch:
                 task, words = self.waiting.pop(0)
                 self.now = task
             self.tell(f"Görev: {task}")
+            self.event("basla", task)
+            good = True
             try:
                 answer = self.work(task, words)
             except Exception as e:
+                good = False
                 answer = str(e) if isinstance(e, ToolError) or type(e).__name__ == "BrainError" else "Bu görevi bitiremedim."
                 print("Görev:", type(e).__name__, str(e)[:200])
             with self._lock:
                 if turn != self._turn:
                     return
                 self.past = [*self.past, task][-10:]
+            self.event("bitti", task, str(answer or ""), good)
             self.reply(answer)
 
     def stop(self) -> bool:
@@ -374,6 +380,7 @@ class Dispatch:
             self.waiting.clear()
             self._turn += 1
         if busy:
+            self.event("dur")
             self._cut()
         return busy
 

@@ -1,4 +1,4 @@
-"""Kabloyla bağlı Android telefonu görme ve kullanma: scrcpy klasöründeki adb ile dokunur, yazar, kaydırır, çizer; scrcpy ile ekranını yansıtır.
+"""Kabloyla ya da kablosuz bağlı Android telefonu görme ve kullanma: scrcpy klasöründeki adb ile dokunur, yazar, kaydırır, çizer; scrcpy ile ekranını yansıtır.
 
 Kararı Gemini verir (telefonun ekran görüntüsü ona gider). Banka, cüzdan ve şifre uygulamaları açıkken bakılmaz, ekran kilidi açılmaz.
 """
@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import secrets
 import socket
 import subprocess
 import uuid
@@ -22,7 +23,7 @@ from PIL import Image
 
 from urllib.parse import quote_plus
 
-from . import control, sketch, tools
+from . import control, posta, sketch, tools
 from .tools import ToolError, fold
 
 QUIET = 0x08000000                    # komut penceresi açılmasın
@@ -144,6 +145,8 @@ def read_items(xml: str, size) -> list[dict]:
     return out
 
 
+PAIRING = re.compile(r"(?m)^(\S+)\s+_adb-tls-pairing\._tcp\.?\s+([\d.]+:\d+)")
+OPEN = re.compile(r"(?m)^(\S+)\s+_adb-tls-connect\._tcp\.?\s+([\d.]+:\d+)")
 PORT, SPARE = 5037, 5038          # adb'nin ortak hizmeti; o takılırsa yalnız Jarvis'in kullandığı yedek
 
 
@@ -165,6 +168,8 @@ class Droid:
     def __init__(self, on_ready=lambda name: None, on_ask=lambda: None, on_gone=lambda: None, folder=None):
         self.on_ready, self.on_ask, self.on_gone = on_ready, on_ask, on_gone
         self._folder, self._stop = folder, threading.Event()
+        self.near = lambda: ""                     # eşlenmiş telefonun kablosuz adı; boşsa kablosuz kapalı
+        self._spot, self._reached = "", -999.0     # kablosuz bağlandığımız adres, son arama
         self.serial, self.state = "", ""           # state: "", device, unauthorized, offline
         self.size, self._apps, self._mirror, self._skip = (1080, 2400), {}, None, 0.0
         self.port, self._own, self._missing = PORT, set(), None      # konuşulan hizmet, bizim açtıklarımız, telefonun kaybolduğu an
@@ -193,7 +198,7 @@ class Droid:
         except OSError:
             raise ToolError("adb çalışmadı.") from None
         if done.returncode and re.search(rb"device .*not found|no devices|device offline|unauthorized", done.stderr):
-            raise Lost("Telefonun bağlantısı koptu. Kabloyu yeniden tak.")
+            raise Lost("Telefonun bağlantısı koptu. " + ("İkinizin de aynı Wi-Fi'da olduğuna bak." if self.wireless else "Kabloyu yeniden tak."))
         return done.stdout if binary else (done.stdout + done.stderr).decode("utf-8", "replace")
 
     def sh(self, command: str, timeout=15) -> str:
@@ -232,7 +237,7 @@ class Droid:
             raise ToolError("Telefon bağlantısı şu an meşgul.") from None
 
     def check(self) -> str:
-        """Bağlı telefonu bulur ve durumunu verir. Yalnız USB ile takılı olanlara bakar."""
+        """Bağlı telefonu bulur ve durumunu verir. Önce kabloya, sonra yalnız kullanıcının eşlediği kablosuz telefona bakar."""
         with self._lock:
             folder = self.folder
             if not folder:
@@ -245,12 +250,78 @@ class Droid:
                 self._missing = None
             else:
                 listed = self._other(folder)
-            found = [line.split("\t")[:2] for line in listed.splitlines() if "\t" in line and ":" not in line.split("\t")[0] and "._adb" not in line]
+            found = self._mine(listed)
+            if self.near() and not any(f[1] == "device" for f in found) and self._reach(found):
+                found = self._mine(self._server() or "")
             best = next((f for f in found if f[1] == "device"), found[0] if found else ("", ""))
             if best[0] != self.serial:
                 self._apps = {}
             self.serial, self.state = best
             return self.state
+
+    @property
+    def wireless(self) -> bool:
+        """Şu an kullanılan telefon kablosuz mu?"""
+        return ":" in self.serial or "._adb" in self.serial
+
+    def _mine(self, listed) -> list:
+        """Kablolu telefonlar, ardından eşlenmiş kablosuz telefon. Ağdaki başka telefonlar sayılmaz."""
+        rows, name = [line.split("\t")[:2] for line in listed.splitlines() if "\t" in line], self.near()
+        return [f for f in rows if ":" not in f[0] and "._adb" not in f[0]] + [f for f in rows if name and (f[0].startswith(name) or self._spot and f[0] == self._spot)]
+
+    def _reach(self, found) -> bool:
+        """Eşlenmiş telefonu ev ağında bulup bağlanır; en çok on saniyede bir dener."""
+        if time.monotonic() - self._reached < 10:
+            return False
+        self._reached = time.monotonic()
+        try:
+            spot = next((m[2] for m in OPEN.finditer(self.run(["mdns", "services"], 6)) if m[1].startswith(self.near())), "")
+            if not spot:
+                return False
+            for serial, state in found:
+                if state == "offline" and (":" in serial or "._adb" in serial):
+                    self.run(["disconnect", serial], 6)
+            if "connected to" not in self.run(["connect", spot], 8):
+                return False
+            self._spot = spot
+            return True
+        except ToolError:
+            return False
+
+    @staticmethod
+    def invite() -> tuple[str, str, str]:
+        """Eşleme için (ad, tek kullanımlık şifre, QR yazısı)."""
+        name, word = "jarvis-" + secrets.token_hex(4), secrets.token_hex(5)
+        return name, word, f"WIFI:T:ADB;S:{name};P:{word};;"
+
+    def pair(self, name, word, alive=lambda: True, seconds=180) -> str:
+        """Telefon QR'ı okutunca eşler, telefonun kalıcı adını verir. Okutulmazsa boş döner."""
+        end = time.monotonic() + seconds
+        while alive() and time.monotonic() < end:
+            spot = next((m[2] for m in PAIRING.finditer(self.run(["mdns", "services"], 8)) if m[1] == name), "")
+            if spot:
+                said = self.run(["pair", spot, word], 20)
+                mine = re.search(r"\[guid=([\w-]+)", said)
+                if "Successfully paired" not in said or not mine:
+                    raise ToolError("Telefon eşlemeyi kabul etmedi. Yeni kodla bir daha dene.")
+                self._reached = -999.0
+                return mine[1]
+            time.sleep(1)
+        return ""
+
+    def unpair(self) -> None:
+        """Kablosuz bağlantıyı keser."""
+        if self.wireless:
+            try:
+                self.run(["disconnect", self.serial], 6)
+            except ToolError:
+                pass
+        self._spot = ""
+
+    def notes(self) -> list[dict]:
+        """Telefonda bekleyen mesaj ve e-posta bildirimleri. Ekran açılmaz, hiçbiri okundu olmaz."""
+        self.need()
+        return posta.read_notes(self.sh("dumpsys notification --noredact", 15))
 
     def _other(self, folder) -> str:
         """Hizmet telefonu görmüyor. Telefon USB'de duruyorsa hizmet takılmıştır: başkasının programını kapatmadan yedeğe geçer."""
@@ -288,7 +359,9 @@ class Droid:
             return
         if state == "unauthorized":
             raise ToolError("Telefonunda “USB hata ayıklamaya izin verilsin mi” diye soruyor. İzin ver, sonra yeniden söyle.")
-        raise Lost("Kabloyla bağlı telefon göremiyorum. Telefonu tak, Geliştirici seçeneklerinden USB hata ayıklamayı aç.")
+        if self.near():
+            raise Lost("Telefonunu ağda göremiyorum. Aynı Wi-Fi'da olsun, Geliştirici seçeneklerinde Kablosuz hata ayıklama açık kalsın.")
+        raise Lost("Kabloyla bağlı telefon göremiyorum. Telefonu tak, Geliştirici seçeneklerinden USB hata ayıklamayı aç. Kablosuz istersen “telefonu kablosuz bağla” de.")
 
     def back(self, alive=lambda: True, say=lambda text: None, seconds=180) -> bool:
         """Kopan telefonun geri gelmesini bekler. Önce sessizce dener, uzarsa kullanıcıya söyler."""
@@ -305,7 +378,7 @@ class Droid:
                 state = ""
             if gone > 14 and not told:
                 told = True
-                say("Telefonunda USB izni istiyor, izin ver, kaldığım yerden sürdüreyim." if state == "unauthorized" else "Telefonun bağlantısı koptu. Kabloyu yokla, gelince kaldığım yerden sürdürürüm.")
+                say("Telefonunda USB izni istiyor, izin ver, kaldığım yerden sürdüreyim." if state == "unauthorized" else "Telefonun bağlantısı koptu. " + ("Wi-Fi'ına bak" if self.near() else "Kabloyu yokla") + ", gelince kaldığım yerden sürdürürüm.")
             time.sleep(1)
         return False
 
@@ -401,7 +474,7 @@ class Droid:
             return window
         folder = self.folder
         env = {**self._env(), "ADB": str(folder / "adb.exe")}
-        self._mirror = subprocess.Popen([str(folder / "scrcpy.exe"), "-s", self.serial, "--no-audio", "--stay-awake", "--max-size=1600", "--max-fps=30", f"--window-title={TITLE}"],
+        self._mirror = subprocess.Popen([str(folder / "scrcpy.exe"), "-s", self.serial, "--no-audio", *(["--max-size=1280", "--video-bit-rate=4M"] if self.wireless else ["--stay-awake", "--max-size=1600"]), "--max-fps=30", f"--window-title={TITLE}"],
                                         cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=QUIET)
         end = time.monotonic() + 15
         while time.monotonic() < end and self._mirror.poll() is None:

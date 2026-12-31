@@ -64,6 +64,8 @@ DEFAULTS = {
     "yuz_kilit": False,         # yabancı yüz görünce kilitle
     "yuz_yok": True,            # yüz kilidi açıkken, sahibi kameradan çıkınca da kilitle
     "izin_soruldu": False,      # ilk açılıştaki izin ekranı
+    "kablosuz_ad": "",          # kablosuz bağlanan telefonun adb adı; boşsa kablosuz kapalı
+    "mesaj_haber": False,       # yeni mesaj gelince kimden geldiğini söyle
     "sade": True,               # sade ana ekran; False: iki yan ekranlı komuta masası
     "hata_alarmi": True,        # hata olunca kırmızı ekran ve alarm
     "acilis": True,             # açılış gösterisi
@@ -129,7 +131,7 @@ class Vault:
         self.path = path or DATA / "kasa.bin"
         self._lock = threading.RLock()
         self.data = {"gecmis": [], "notlar": "", "hatiralar": [], "gemini_key": "", "ozellikler": [],
-                     "takvim": [], "kisiler": {}, "modlar": {}, "telefon_anahtari": "", "zamanlayicilar": [], "modeller": {}, "yuzler": []}
+                     "takvim": [], "kisiler": {}, "modlar": {}, "telefon_anahtari": "", "zamanlayicilar": [], "modeller": {}, "yuzler": [], "posta": {}, "gorevler": [], "kitaplar": []}
         if self.path.exists():
             try:
                 raw = win32crypt.CryptUnprotectData(self.path.read_bytes(), None, None, None, 0)[1]
