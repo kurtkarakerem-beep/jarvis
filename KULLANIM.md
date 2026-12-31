@@ -355,7 +355,7 @@ fareyle de başlığından taşınır.
 
 - "Yüzümü tanıt": ilk seferde yüz modelleri iner (yaklaşık 43 MB), sonra kameraya beş kez bakarsın.
 - "Yüz takibini aç": kamera arka planda çalışır, Jarvis'in çekirdeği sana bakar.
-- "Yüz kilidini aç": yalnız tanımadığı bir yüz iki saniye görünürse bütün ekranları örter, mikrofonu ve telefonu kapatır. Kameradan 8 saniye çıkarsan da kilitler. Yüzün görününce açılır. Yüzünü göremezse **Windows şifremle aç**'a bas.
+- "Yüz kilidini aç": yalnız tanımadığı bir yüz iki saniye görünürse bütün ekranları örter, mikrofonu ve telefonu kapatır. Kameradan 12 saniye çıkarsan da kilitler. Elini ağzına ya da yüzüne götürmen, su içmen kilitlemez: seni bir kez tanıyınca yüzünü izler, yüzün örtülüyken kıpırtına da bakar. Yerine başka biri geçerse en geç 20 saniye kadar sonra fark eder. Yüzün görününce açılır. Yüzünü göremezse **Windows şifremle aç**'a bas.
 - "Bu kişiye izin ver": ikiniz birlikte kameradayken. "Misafirleri unut" izinleri geri alır.
 - "Yüzümün modelini çıkar": 478 noktalı 3 boyutlu yüzün ışık masasına gelir.
 - "Yüzümü unut" her şeyi siler.
