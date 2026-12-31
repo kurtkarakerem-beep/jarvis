@@ -504,5 +504,18 @@
 "İşler": "Задачи",
 "Deney": "Опыт",
 "Nöbet": "Охрана",
-"Sağlık": "Здоровье"
+"Sağlık": "Здоровье",
+"Hata olunca kırmızı alarm": "Красная тревога при ошибке",
+"Hata olunca kırmızı alarm veririm.": "При ошибке я включу красную тревогу.",
+"Hata alarmını kapattım, hatayı sözle söylerim.": "Сигнал об ошибках выключен, буду говорить о них словами.",
+"Bu bir deneme, gerçek bir hata yok.": "Это проверка, настоящей ошибки нет.",
+"Hata ekranını gösteremiyorum.": "Не могу показать экран ошибки.",
+"Beklenmedik bir hata oldu, bir daha dener misin?": "Произошла неожиданная ошибка, попробуешь ещё раз?",
+"SİSTEM HATASI": "СИСТЕМНАЯ ОШИБКА",
+"Tekrar hazır": "Снова на связи",
+"Tür": "Тип",
+"Yer": "Место",
+"Model": "Модель",
+"Bekleme": "Ожидание",
+"Saat": "Время"
 }

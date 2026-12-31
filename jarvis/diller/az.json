@@ -504,5 +504,18 @@
 "İşler": "İşlər",
 "Deney": "Təcrübə",
 "Nöbet": "Növbə",
-"Sağlık": "Sağlamlıq"
+"Sağlık": "Sağlamlıq",
+"Hata olunca kırmızı alarm": "Xəta olanda qırmızı siqnal",
+"Hata olunca kırmızı alarm veririm.": "Xəta olanda qırmızı siqnal verəcəyəm.",
+"Hata alarmını kapattım, hatayı sözle söylerim.": "Xəta siqnalını söndürdüm, xətanı sözlə deyəcəyəm.",
+"Bu bir deneme, gerçek bir hata yok.": "Bu sınaqdır, həqiqi xəta yoxdur.",
+"Hata ekranını gösteremiyorum.": "Xəta ekranını göstərə bilmirəm.",
+"Beklenmedik bir hata oldu, bir daha dener misin?": "Gözlənilməz xəta oldu, bir də yoxlayarsan?",
+"SİSTEM HATASI": "SİSTEM XƏTASI",
+"Tekrar hazır": "Yenidən hazırdır",
+"Tür": "Növ",
+"Yer": "Yer",
+"Model": "Model",
+"Bekleme": "Gözləmə",
+"Saat": "Saat"
 }

@@ -504,5 +504,18 @@
 "İşler": "Tasks",
 "Deney": "Experiment",
 "Nöbet": "Guard",
-"Sağlık": "Health"
+"Sağlık": "Health",
+"Hata olunca kırmızı alarm": "Red alert on errors",
+"Hata olunca kırmızı alarm veririm.": "I'll sound a red alert when something goes wrong.",
+"Hata alarmını kapattım, hatayı sözle söylerim.": "Error alert is off; I'll just tell you about errors.",
+"Bu bir deneme, gerçek bir hata yok.": "This is a test, there is no real error.",
+"Hata ekranını gösteremiyorum.": "I can't show the error screen.",
+"Beklenmedik bir hata oldu, bir daha dener misin?": "Something unexpected went wrong, could you try again?",
+"SİSTEM HATASI": "SYSTEM ERROR",
+"Tekrar hazır": "Back online",
+"Tür": "Type",
+"Yer": "Location",
+"Model": "Model",
+"Bekleme": "Wait",
+"Saat": "Time"
 }

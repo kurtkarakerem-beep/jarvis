@@ -504,5 +504,18 @@
 "İşler": "작업",
 "Deney": "실험",
 "Nöbet": "감시",
-"Sağlık": "건강"
+"Sağlık": "건강",
+"Hata olunca kırmızı alarm": "오류가 나면 빨간 경보",
+"Hata olunca kırmızı alarm veririm.": "오류가 나면 빨간 경보를 울릴게.",
+"Hata alarmını kapattım, hatayı sözle söylerim.": "오류 경보를 껐어, 오류는 말로 알려 줄게.",
+"Bu bir deneme, gerçek bir hata yok.": "이건 시험이야, 실제 오류는 없어.",
+"Hata ekranını gösteremiyorum.": "오류 화면을 보여 줄 수 없어.",
+"Beklenmedik bir hata oldu, bir daha dener misin?": "예상치 못한 오류가 났어, 다시 해 볼래?",
+"SİSTEM HATASI": "시스템 오류",
+"Tekrar hazır": "다시 준비됨",
+"Tür": "종류",
+"Yer": "위치",
+"Model": "모델",
+"Bekleme": "대기",
+"Saat": "시각"
 }

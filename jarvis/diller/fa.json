@@ -504,5 +504,18 @@
 "İşler": "کارها",
 "Deney": "آزمایش",
 "Nöbet": "نگهبانی",
-"Sağlık": "سلامت"
+"Sağlık": "سلامت",
+"Hata olunca kırmızı alarm": "هشدار قرمز هنگام خطا",
+"Hata olunca kırmızı alarm veririm.": "هنگام خطا هشدار قرمز می‌دهم.",
+"Hata alarmını kapattım, hatayı sözle söylerim.": "هشدار خطا را خاموش کردم، خطا را با صدا می‌گویم.",
+"Bu bir deneme, gerçek bir hata yok.": "این یک آزمایش است، خطای واقعی وجود ندارد.",
+"Hata ekranını gösteremiyorum.": "نمی‌توانم صفحه خطا را نشان دهم.",
+"Beklenmedik bir hata oldu, bir daha dener misin?": "خطای غیرمنتظره‌ای رخ داد، دوباره امتحان می‌کنی؟",
+"SİSTEM HATASI": "خطای سیستم",
+"Tekrar hazır": "دوباره آماده",
+"Tür": "نوع",
+"Yer": "محل",
+"Model": "مدل",
+"Bekleme": "انتظار",
+"Saat": "ساعت"
 }

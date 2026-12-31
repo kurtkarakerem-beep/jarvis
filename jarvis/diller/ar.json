@@ -504,5 +504,18 @@
 "İşler": "المهام",
 "Deney": "تجربة",
 "Nöbet": "حراسة",
-"Sağlık": "الصحة"
+"Sağlık": "الصحة",
+"Hata olunca kırmızı alarm": "إنذار أحمر عند حدوث خطأ",
+"Hata olunca kırmızı alarm veririm.": "عند حدوث خطأ سأطلق إنذاراً أحمر.",
+"Hata alarmını kapattım, hatayı sözle söylerim.": "أوقفت إنذار الأخطاء، سأخبرك بها بصوتي.",
+"Bu bir deneme, gerçek bir hata yok.": "هذه تجربة، لا يوجد خطأ حقيقي.",
+"Hata ekranını gösteremiyorum.": "لا أستطيع عرض شاشة الخطأ.",
+"Beklenmedik bir hata oldu, bir daha dener misin?": "حدث خطأ غير متوقع، هل تحاول مرة أخرى؟",
+"SİSTEM HATASI": "خطأ في النظام",
+"Tekrar hazır": "جاهز من جديد",
+"Tür": "النوع",
+"Yer": "الموضع",
+"Model": "النموذج",
+"Bekleme": "الانتظار",
+"Saat": "الوقت"
 }

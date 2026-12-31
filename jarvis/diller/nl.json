@@ -504,5 +504,18 @@
 "İşler": "Taken",
 "Deney": "Experiment",
 "Nöbet": "Wacht",
-"Sağlık": "Gezondheid"
+"Sağlık": "Gezondheid",
+"Hata olunca kırmızı alarm": "Rood alarm bij fouten",
+"Hata olunca kırmızı alarm veririm.": "Bij fouten geef ik rood alarm.",
+"Hata alarmını kapattım, hatayı sözle söylerim.": "Foutalarm staat uit, ik zeg het gewoon als er iets misgaat.",
+"Bu bir deneme, gerçek bir hata yok.": "Dit is een test, er is geen echte fout.",
+"Hata ekranını gösteremiyorum.": "Ik kan het foutscherm niet tonen.",
+"Beklenmedik bir hata oldu, bir daha dener misin?": "Er ging onverwacht iets mis, probeer je het nog eens?",
+"SİSTEM HATASI": "SYSTEEMFOUT",
+"Tekrar hazır": "Weer klaar",
+"Tür": "Soort",
+"Yer": "Plaats",
+"Model": "Model",
+"Bekleme": "Wachttijd",
+"Saat": "Tijd"
 }

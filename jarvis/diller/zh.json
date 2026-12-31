@@ -504,5 +504,18 @@
 "İşler": "任务",
 "Deney": "实验",
 "Nöbet": "守卫",
-"Sağlık": "健康"
+"Sağlık": "健康",
+"Hata olunca kırmızı alarm": "出错时红色警报",
+"Hata olunca kırmızı alarm veririm.": "出错时我会发出红色警报。",
+"Hata alarmını kapattım, hatayı sözle söylerim.": "错误警报已关闭，我会直接说出错误。",
+"Bu bir deneme, gerçek bir hata yok.": "这是测试，没有真正的错误。",
+"Hata ekranını gösteremiyorum.": "无法显示错误画面。",
+"Beklenmedik bir hata oldu, bir daha dener misin?": "发生了意外错误，可以再试一次吗？",
+"SİSTEM HATASI": "系统错误",
+"Tekrar hazır": "重新就绪",
+"Tür": "类型",
+"Yer": "位置",
+"Model": "模型",
+"Bekleme": "等待",
+"Saat": "时间"
 }

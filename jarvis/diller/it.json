@@ -504,5 +504,18 @@
 "İşler": "Attività",
 "Deney": "Esperimento",
 "Nöbet": "Guardia",
-"Sağlık": "Salute"
+"Sağlık": "Salute",
+"Hata olunca kırmızı alarm": "Allarme rosso in caso di errore",
+"Hata olunca kırmızı alarm veririm.": "In caso di errore darò un allarme rosso.",
+"Hata alarmını kapattım, hatayı sözle söylerim.": "Allarme errori disattivato, te li dirò a voce.",
+"Bu bir deneme, gerçek bir hata yok.": "È una prova, non c'è nessun errore reale.",
+"Hata ekranını gösteremiyorum.": "Non riesco a mostrare la schermata di errore.",
+"Beklenmedik bir hata oldu, bir daha dener misin?": "Si è verificato un errore imprevisto, riprovi?",
+"SİSTEM HATASI": "ERRORE DI SISTEMA",
+"Tekrar hazır": "Di nuovo pronto",
+"Tür": "Tipo",
+"Yer": "Posizione",
+"Model": "Modello",
+"Bekleme": "Attesa",
+"Saat": "Ora"
 }

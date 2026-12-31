@@ -504,5 +504,18 @@
 "İşler": "処理",
 "Deney": "実験",
 "Nöbet": "見張り",
-"Sağlık": "健康"
+"Sağlık": "健康",
+"Hata olunca kırmızı alarm": "エラー時に赤い警報",
+"Hata olunca kırmızı alarm veririm.": "エラーが出たら赤い警報を出します。",
+"Hata alarmını kapattım, hatayı sözle söylerim.": "エラー警報を切りました。エラーは言葉で伝えます。",
+"Bu bir deneme, gerçek bir hata yok.": "これはテストです。実際のエラーはありません。",
+"Hata ekranını gösteremiyorum.": "エラー画面を表示できません。",
+"Beklenmedik bir hata oldu, bir daha dener misin?": "予期しないエラーが起きました。もう一度試してくれますか？",
+"SİSTEM HATASI": "システムエラー",
+"Tekrar hazır": "復帰しました",
+"Tür": "種類",
+"Yer": "場所",
+"Model": "モデル",
+"Bekleme": "待ち時間",
+"Saat": "時刻"
 }
