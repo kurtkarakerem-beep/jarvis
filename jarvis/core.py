@@ -149,6 +149,7 @@ class Core(QObject):
             on_tool=lambda name: self.said.emit("bilgi", name.replace("_", " ")), on_fail=lambda: (watch.cloak(False), self.listener.start()))
         self.live.on["on_barge"] = self.listener.on_barge = self._barge
         self.live.on["on_sound"] = self._sound
+        self.live.on["on_sure"], self.live.on["on_missed"] = self._sure, lambda told, good, spoke: self.reply(told) if told and not (good and spoke) else None
         self.live.on["on_leak"], self._past, self._handed = self._live_leaked, collections.deque(maxlen=4), ("", -999.0)      # son canlı sözler; başka yola verilen istek
         self.live.floor, self.live.echo = self.speaker.floor, self.speaker.echo
         self.wake.claps, self.wake.on_clap = lambda: self.settings["alkisla_ac"], self._clapped
@@ -227,7 +228,7 @@ class Core(QObject):
         if self.settings["tepki"] and moods.LAUGH_WORDS.search(tools.fold(text)) and self._rest("gul"):
             self.mood.emit("gul")
         # Hazır komutsa Gemini'yi beklemeden hemen yap.
-        if (not self.router.knows(text) or self.router.playful(text)) and not self.skills.match(text) and self.live.send_text(text):
+        if (not self.router.knows(text) and not self.router.certain(text) or self.router.playful(text)) and not self.skills.match(text) and self.live.send_text(text):
             self.last_heard = text
             return
         if self.natural_ok:
@@ -1266,6 +1267,17 @@ class Core(QObject):
         if time.monotonic() - at > 30:
             return ""
         return "\n\nAz önceki konuşmanız:\n" + "".join(f"O: {q}\nSen: {a}\n" for q, a in self._past) + f"O: {wish}\n(Bu son isteği şu an başka bir yardımcın yapıyor. Sen yapma, sözünü de etme.)"
+
+    def _sure(self, words):
+        """Söz açık bir hazır komutsa yapar: (söylenecek, oldu mu). Değilse None; Gemini'nin işi."""
+        said = tools.fold(words).strip(" .,!?")
+        if self.locked or self.table.active or self.router.playful(words) or re.search(LET_GO, said) or re.match(HOLD + r"\b", said) or re.match(MIC_OFF, said) or not self.router.certain(words):
+            return None
+        try:
+            told = self.router.run(words)
+            return None if told is None else (told, True)
+        except ToolError as e:
+            return str(e), False
 
     def _live_leaked(self, used):
         """Gemini aracı çağıracağına çağrının kodunu okudu; iş yapılmadı. Kullanıcı kodu duymaz, isteği yazılı yol yapar, o da yapamazsa alarm çalar."""

@@ -54,6 +54,7 @@ RISKY_SHELL = re.compile(r"remove-|\b(rm|ri|del|erase|rd|rmdir|format|diskpart|r
                          r"invoke-|start-(process|bitstransfer)|add-(mppreference|type|localgroup)|move-item|rename-|out-file|download|\.delete|"
                          r"\[(system\.)?io\.|frombase64|-enc|&\s*[\"'$({]|>", re.I)
 
+WRONG_WINDOW = "Yapılmadı: bu, öndeki yanlış pencereyi kapatabilir. Uygulamayı adıyla uygulama_kapat ile kapat; açık değilse kullanıcıya açık olmadığını söyle."
 # Küçük model bazen aracı çağırmadan "ayarlıyorum" der ve iş hiç olmaz. Böyle bir söz bir kez geri gönderilir.
 PROMISE = re.compile(r"\b(ayarl|kur|indir|kis|ac|kapat|gonder|ekle|kaydet|not al|yap|hatirlat|haber ver|dusur|yukselt|calistir|olustur|baslat|sil|tasi|yaz|cal|oynat|hallet)"
                      r"\w{0,5}?(iyorum|uyorum|[ae]cagim|[ae]cegim|dim|dum|tim|tum)\b")
@@ -150,6 +151,10 @@ def make_tools(host):
         except ToolError as e:
             return f"Olmadı: {e}"
 
+    def spoken():
+        """Kullanıcının kendi sözü."""
+        return tools.fold(getattr(host, "own_words", "") or getattr(host, "last_heard", ""))
+
     def uygulama_ac(ad: str) -> str:
         """Kurulu bir uygulamayı, bilinen bir siteyi ya da kullanıcı klasörünü (İndirilenler, Belgeler...) açar.
 
@@ -164,7 +169,10 @@ def make_tools(host):
         Args:
             ad: Uygulama adı.
         """
-        return safe(tools.close_app, ad)
+        try:
+            return tools.close_app(ad)
+        except ToolError as e:
+            return f"Olmadı: {e} Kapattım deme, başka pencereyi kapatma. Açık olanlar: {', '.join(sorted({p for *_, p in tools.windows()})) or 'yok'}."
 
     def pencereler() -> str:
         """Açık pencereleri listeler."""
@@ -184,7 +192,7 @@ def make_tools(host):
         Args:
             adres: http veya https adresi.
         """
-        return safe(tools.open_url, adres)
+        return safe(tools.open_site, adres)
 
     def internette_ara(sorgu: str, youtube: bool = False) -> str:
         """Kullanıcının tarayıcısında Google araması açar ya da YouTube'da ilk videoyu oynatır.
@@ -308,9 +316,12 @@ def make_tools(host):
             sag: Sağ tık için true.
             cift: Çift tık için true.
         """
+        words = spoken()
+        if tools.fold(ad).strip() in control.SAME[0] and re.search(r"\bkapat", words) and not re.search(r"pencere|carpi|\b(?:x|bunu|sunu|reklam\w*)\b", words):
+            return WRONG_WINDOW
+
         def allow(name, money):
-            spoken = tools.fold(getattr(host, "own_words", "") or getattr(host, "last_heard", ""))
-            own = any(len(w) > 2 and w[:4] in spoken for w in tools.fold(name).split())       # sözü kullanıcı kendisi söyledi
+            own = any(len(w) > 2 and w[:4] in words for w in tools.fold(name).split())       # sözü kullanıcı kendisi söyledi
             return (own and not money and host.direct) or confirm(f"“{name}” düğmesine basayım mı?")
         return safe(control.press, ad, sira, sag, cift, allow)
 
@@ -345,6 +356,8 @@ def make_tools(host):
         Args:
             kisayol: Örneğin ctrl+s, alt+f4, enter.
         """
+        if re.search(r"\balt\b.*\bf4\b", tools.fold(kisayol)) and "f4" not in spoken():
+            return WRONG_WINDOW
         return safe(tools.hotkey, kisayol)
 
     def tusu_basili_tut(tuslar: str, saniye: float = 0.5, tekrar: int = 1) -> str:
@@ -356,6 +369,8 @@ def make_tools(host):
             tekrar: Kaç kez basılacağı, en çok 40.
         """
         def work():
+            if re.search(r"\balt\b.*\bf4\b", tools.fold(tuslar)) and "f4" not in spoken():
+                return WRONG_WINDOW
             codes = play.keys_of(tuslar)
             tools.leave_self()
             for _ in range(max(1, min(40, int(tekrar)))):

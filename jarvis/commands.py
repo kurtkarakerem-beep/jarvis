@@ -82,7 +82,8 @@ class CommandRouter:
             (r"^reklam(?:i|lari)? (?:gec|atla|kapat)$", lambda m, t: control.video("reklam")),
             (r"^(?:videoyu |shorts(?:u|'u)? |sonrakine |asagi )?kaydir$|^(?:sonraki|siradaki) (?:video|videoya gec|shorts)$|^videoyu (?:gec|degistir)$", lambda m, t: control.video("sonraki")),
             (r"^(?:geri|yukari) kaydir$|^onceki (?:video|videoya don|shorts)$", lambda m, t: control.video("onceki")),
-            (r"^(?P<q>.{1,40}?)(?:['’]?(?:y?[iae]))? (?:tusuna|dugmesine|butonuna) (?:bas|tikla)$", lambda m, t: self._press(self._span(m, t, "q"))),
+            (r"^(?P<q>[^:,]{1,40}?)(?:['’]?(?:y?[iae]))? (?:tusuna|dugmesine|butonuna) (?:bas|tikla)$", lambda m, t: self._press(self._span(m, t, "q"))),
+            (r"^(?:bu |su |acik )?sekmeyi kapat$", lambda m, t: T.close_tab()),
             (r"^(?:pencereyi kapat|carpiya bas|carpiya tikla)$", lambda m, t: control.press("çarpı")),
             # arayüz
             (r"^(el kontrolunu|el kontrolu)( ac| baslat)?$", lambda m, t: self._ui("el_ac", self.from_photo(True) or "El kontrolünü açıyorum.")),

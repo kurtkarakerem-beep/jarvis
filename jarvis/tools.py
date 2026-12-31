@@ -464,8 +464,59 @@ def special_folder(name: str) -> Path | None:
         return Path.home() / sub
 
 
+ON_DESK = re.compile(r"^masa ?ustu(?:m|n)?(?:de|den|ndeki|mdeki|nde|nden|deki)?\s+")
+
+
+def _desktop(name: str, loose: bool = False) -> Path | None:
+    """Masaüstündeki kısayol. loose: adın bir parçası da yeter ("beka" -> "BEKA Masaüstü"), dosya ve klasör de olur."""
+    folders = [special_folder("masaustu"), Path(os.environ["PUBLIC"]) / "Desktop" if os.environ.get("PUBLIC") else None]
+    items = {}
+    for place in folders:
+        for item in sorted(place.iterdir()) if place and place.is_dir() else ():
+            link = item.suffix.lower() in (".lnk", ".url")
+            label = fold(re.sub(r"\s*\(\d+\)$| - (kısayol|shortcut)$", "", item.stem if link or item.is_file() else item.name, flags=re.I)).strip()
+            if label.startswith("jarvis") or not link and (not loose or item.name.startswith(".") or item.suffix.lower() in (".ini", ".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".scr", ".com", ".py", ".pyw")):
+                continue
+            items.setdefault((label, not link), item)
+    for want in _name_forms(name):
+        hits = [k for k in items if k[0] == want] or loose and [k for k in items if re.search(rf"\b{re.escape(want)}\b", k[0])]
+        if hits:
+            return items[min(hits, key=lambda k: (k[1], len(k[0])))]
+    return None
+
+
+def _edge_link(item: Path) -> bool:
+    """Kısayol Microsoft Edge ile mi açılıyor? Edge hiçbir zaman kullanılmaz."""
+    if item.suffix.lower() != ".lnk":
+        return False
+    try:
+        import pythoncom
+        import win32com.client
+        pythoncom.CoInitialize()
+        return bool(_FORBIDDEN_BROWSERS.search(win32com.client.Dispatch("WScript.Shell").CreateShortcut(str(item)).TargetPath + item.stem))
+    except Exception as e:
+        print("Kısayol okunamadı:", type(e).__name__)
+        return False
+
+
+def open_site(address: str) -> str:
+    """Gemini'nin "instagram.com" dediği yerin masaüstünde kısayolu varsa o açılır."""
+    m = re.fullmatch(r"(?:https?://)?(?:www\.|web\.|open\.)?([\w-]+)\.\w+(?:\.\w+)?/?", address.strip())
+    return open_app(m[1]) if m and _desktop(m[1]) else open_url(address)
+
+
 def open_app(name: str) -> str:
-    key = fold(name).strip()
+    """Önce masaüstündeki kısayol, sonra kurulu uygulama, en son site."""
+    name, asked = re.sub(r"['’`]\w*", "", name).strip(), bool(ON_DESK.match(fold(name)))
+    if asked:
+        name = " ".join(name.split()[2 if fold(name).startswith("masa ") else 1:])
+    forms = _name_forms(name) or [fold(name).strip()]
+    item = _desktop(name, loose=asked)
+    edge = bool(item and _edge_link(item))
+    if item and not edge:
+        os.startfile(item)
+        return f"{name} açılıyor."
+    key = next((f for f in forms if f in ALIASES or f in SITES), SPOKEN.get(fold(name).strip(), fold(name).strip()))
     if key in ("vs code", "vscode", "visual studio"):
         name, key = "Visual Studio Code", "visual studio code"
     if key in ("tarayici", "internet", "edge", "microsoft edge", "internet explorer"):
@@ -479,8 +530,8 @@ def open_app(name: str) -> str:
         if not tap_icon(name):
             os.startfile(ALIASES[key])
         return f"{name} açılıyor."
-    apps = dict(reversed(installed_apps()))
-    match = best_match(name, list(apps))
+    apps = {a: i for a, i in reversed(installed_apps()) if not (edge and fold(a) in forms)}
+    match = best_match(key if key in SPOKEN.values() else name, list(apps))
     if match and (key not in SITES or fold(match) == key):
         if not tap_icon(match):
             subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{apps[match]}"])
@@ -488,12 +539,18 @@ def open_app(name: str) -> str:
     if key in SITES:
         browse(SITES[key])
         return f"{name} açılıyor."
+    item = _desktop(name, loose=True)
+    if item and not _edge_link(item):
+        os.startfile(item)
+        return f"{name} açılıyor."
     raise NotFound(f"{name} adında bir uygulama bulamadım.")
 
 
 def can_open(name: str) -> bool:
     """Bu adda gerçekten bir uygulama, site ya da klasör var mı?"""
-    return any(f in ALIASES or f in SITES or f in FOLDERS or best_match(f, [a for a, _ in installed_apps()], .85) for f in _name_forms(name))
+    if ON_DESK.match(fold(name)):
+        return bool(_desktop(ON_DESK.sub("", fold(name)), loose=True))
+    return bool(_desktop(name)) or any(f in ALIASES or f in SITES or f in FOLDERS or best_match(f, [a for a, _ in installed_apps()], .85) for f in _name_forms(name))
 
 
 def windows() -> list[tuple[int, str, str]]:
@@ -519,11 +576,17 @@ def windows() -> list[tuple[int, str, str]]:
     return found
 
 
+# Ses tanımanın yazdığı -> gerçek ad
+SPOKEN = {"krom": "chrome", "krome": "chrome", "crome": "chrome", "kroum": "chrome", "google krom": "chrome", "google chrome": "chrome", "vatsap": "whatsapp", "vatsapp": "whatsapp",
+          "watsap": "whatsapp", "watsapp": "whatsapp", "whatsap": "whatsapp", "yutup": "youtube", "yutub": "youtube", "youtup": "youtube", "yutube": "youtube", "spotifay": "spotify",
+          "sipotifay": "spotify", "ispotifay": "spotify", "insta": "instagram", "diskort": "discord", "diskord": "discord", "stim": "steam", "feysbuk": "facebook", "netfliks": "netflix"}
+
+
 def _name_forms(name: str) -> list[str]:
     """'hesap makinesini' -> ['hesap makinesini', 'hesap makinesi', ...]: ekli söylenen adların olası kökleri."""
-    want = fold(name).strip()
+    want = re.sub(r"['’`]\w*", "", fold(name)).strip()
     forms = [want] + [want[:-len(s)] for s in ("ni", "nu", "yi", "yu", "i", "u", "e", "a") if want.endswith(s)]
-    return [f for f in dict.fromkeys(forms) if len(f) > 2]
+    return [f for f in dict.fromkeys(SPOKEN.get(f, f) for f in forms) if len(f) > 2]
 
 
 def _find_windows(name: str, strict: bool = False) -> list[tuple[int, str, str]]:
@@ -550,11 +613,19 @@ def close_app(name: str) -> str:
     return f"{name} kapatılıyor."
 
 
-def focus_window(name: str) -> str:
-    hits = _find_windows(name)
-    if not hits:
-        raise NotFound(f"Açık bir {name} penceresi bulamadım.")
-    hwnd = hits[0][0]
+def close_tab() -> str:
+    """Öndeki pencere ne olursa olsun tarayıcının açık sekmesini kapatır."""
+    page = next((w for w in windows() if w[2].lower() in ("chrome", "firefox", "brave", "opera", "vivaldi")), None)
+    if page is None:
+        raise ToolError("Açık bir tarayıcı göremiyorum.")
+    _bring(page[0])
+    if win32gui.GetForegroundWindow() != page[0]:
+        raise ToolError("Tarayıcıyı öne getiremedim, sekmeyi kapatmadım.")
+    hotkey("ctrl+w")
+    return "Sekmeyi kapattım."
+
+
+def _bring(hwnd) -> None:
     if win32gui.IsIconic(hwnd):
         win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
     _send(_key(0x12), _key(0x12, True))  # Windows, son girdiyi yapan sürece öne getirme izni verir
@@ -562,6 +633,15 @@ def focus_window(name: str) -> str:
         win32gui.SetForegroundWindow(hwnd)
     except win32gui.error:
         raise ToolError("Windows pencereyi öne getirmeme izin vermedi.") from None
+    time.sleep(.1)
+
+
+def focus_window(name: str) -> str:
+    hits = _find_windows(name)
+    if not hits:
+        raise NotFound(f"Açık bir {name} penceresi bulamadım.")
+    hwnd = hits[0][0]
+    _bring(hwnd)
     go_to(hwnd)
     return f"{name} önde."
 

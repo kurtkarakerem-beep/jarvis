@@ -45,6 +45,36 @@ class Quick:
         return await self.link.__aexit__(*error)
 
 
+class Unheard:
+    """Google'a gidip karşılıksız kalan söz. Bağlantı sessizce ölünce söz kaybolur; yenilenince yeniden yollanır ki kullanıcı yinelemesin."""
+    NEED, WAIT = 0.6, 3.5       # en az bu kadar konuşma (sn), sonra bu kadar cevapsızlık (ölçülen: ilk yazı bir saniyede gelir)
+
+    def __init__(self):
+        self.blocks, self.talk, self.last = collections.deque(maxlen=300), 0.0, 0.0     # son 15 saniye
+        self.sent_again, self.rest = -999.0, -999.0
+
+    def add(self, block, loud, now, answered) -> bool:
+        """Söz kayboldu mu?"""
+        if answered >= self.last and self.talk:
+            self.talk = 0.0
+            while len(self.blocks) > 10:
+                self.blocks.popleft()
+        self.blocks.append(block)
+        if loud:
+            self.talk, self.last = self.talk + BLOCK / RATE_IN, now
+        return self.talk >= self.NEED and now - self.last > self.WAIT and now >= self.rest
+
+    def again(self, now) -> list:
+        """Yeniden yollanacak ses. Bir kez yollandı ve yine cevap yoksa söz değil gürültüdür: beş dakika uğraşma."""
+        lost, self.talk = list(self.blocks), 0.0
+        self.blocks.clear()
+        if now - self.sent_again < 60:
+            self.rest = now + 300
+            return []
+        self.sent_again = now
+        return lost
+
+
 class LiveVoice:
     """Geri çağrılar başka iş parçacıklarından gelir.
 
@@ -68,6 +98,9 @@ class LiveVoice:
         self._pool = ThreadPoolExecutor(3, thread_name_prefix="canli-arac", initializer=_com)  # uzun bir iş ötekileri bekletmesin
         self._greeting = ""
         self._recent: dict = {}
+        self._turn: dict = {}           # bu turda kullanıcının sözü ve kesin komutun sonucu
+        self._turn_lock = threading.Lock()
+        self._unheard, self._resend = Unheard(), []
         self.get_voice = lambda: self.settings["canli_ses_adi"]
         self.get_depth = lambda: 1.0
         self.get_frames = lambda fresh=False: []   # yeni görüntüler (JPEG); yoksa boş
@@ -298,7 +331,12 @@ class LiveVoice:
         gate = Gate(self.echo, pack=lambda x: (np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
         source = asyncio.create_task(self.mic_source(blocks.put_nowait))
         self._answer_at, talked = time.monotonic(), 0.0
+        lost, self._resend = self._resend, []
         try:
+            for block in lost:
+                await session.send_realtime_input(audio=types.Blob(data=block, mime_type=f"audio/pcm;rate={RATE_IN}"))
+            if lost:            # buna da cevap gelmezse Unheard vazgeçer
+                self._unheard.talk, self._unheard.last = Unheard.NEED, time.monotonic()
             while run == self._run_id:
                 getter = asyncio.create_task(blocks.get())
                 await asyncio.wait({getter, source}, return_when=asyncio.FIRST_COMPLETED)
@@ -308,7 +346,7 @@ class LiveVoice:
                     return
                 block = getter.result()
                 sound = np.frombuffer(block, np.int16).astype(np.float32) / 32768
-                own = self.speaking or self.quiet()
+                own, loud = self.speaking or self.quiet(), False
                 if own:
                     self._own_at = time.monotonic()
                 passed, came = gate(sound, block, own, self.settings["soz_kes"])
@@ -323,10 +361,12 @@ class LiveVoice:
                     level = float(np.sqrt(np.mean(louder ** 2)))
                     self.on["on_voice"](level)
                     self.on.get("on_sound", lambda x: None)(louder)
-                    if clear and level > 0.03:
+                    loud = clear and level > 0.03
+                    if loud:
                         talked = talked + len(louder) / RATE_IN if self._answer_at < time.monotonic() - 1 else 0.0
                     if talked > self.DEAF and time.monotonic() - self._answer_at > 2 * self.DEAF:
                         print("Google sesi almıyor, yeniden bağlanılıyor.")
+                        self._resend = self._unheard.again(time.monotonic())
                         return
                     if came or level > 0.012:
                         quiet_for, self._heard_at = time.monotonic() - self._heard_at, time.monotonic()
@@ -334,6 +374,11 @@ class LiveVoice:
                             self._look.set()
                     if came and own:
                         self.on["on_barge"]()
+                if self._unheard.add(block, loud, time.monotonic(), self._answer_at):
+                    self._resend = self._unheard.again(time.monotonic())
+                    if self._resend:
+                        print("Son söz karşılıksız kaldı, yeniden bağlanıp yeniden yollanıyor.")
+                        return
                 await session.send_realtime_input(audio=types.Blob(data=block, mime_type=f"audio/pcm;rate={RATE_IN}"))
         finally:
             source.cancel()
@@ -359,6 +404,7 @@ class LiveVoice:
                 self._skip_turn = True
                 return False
             if words:
+                self._turn = {"soz": words}
                 self.on["on_user"](words)
             return True
         while run == self._run_id:
@@ -416,6 +462,9 @@ class LiveVoice:
                     self._clear()
                 if content.interrupted or content.turn_complete:
                     user()
+                    if self._turn and content.turn_complete and not used and not self._skip_turn and not self.get_hush():
+                        self._pool.submit(self._missed, self._turn, bool(said.strip()))     # açık komut verildi ama Gemini hiçbir şey yapmadı
+                    self._turn = {}
                     if said.strip() and not self.get_hush():
                         self.on["on_reply"](" ".join(said.split()))
                     heard, said, used, self._skip_turn, self._open = "", "", [], False, False
@@ -423,6 +472,18 @@ class LiveVoice:
                         self.on["on_state"]("dinliyor")
                     if leaving and not tasks:
                         return
+
+    def _sure(self, turn):
+        """Kullanıcının sözü açık bir hazır komutsa ("Chrome'u kapat") onu yapar; Gemini'nin seçtiği araç yanlış olabilir. Turda bir kez."""
+        with self._turn_lock:
+            if "sonuc" not in turn:
+                turn["sonuc"] = self.on.get("on_sure", lambda words: None)(turn["soz"])
+            return turn["sonuc"]
+
+    def _missed(self, turn, spoke):
+        found = self._sure(turn)
+        if found:
+            self.on.get("on_missed", lambda *a: None)(*found, spoke)
 
     async def _use_tool(self, session, call):
         from google.genai import types
@@ -434,7 +495,7 @@ class LiveVoice:
         again = call.name in ONCE and began - self._recent.get(key, -99) < 10
         self._recent = {k: v for k, v in self._recent.items() if began - v < 10} | {key: began}
 
-        hushed = self.get_hush()
+        hushed, turn = self.get_hush(), self._turn
 
         def work():
             if hushed:
@@ -442,6 +503,9 @@ class LiveVoice:
             if again:
                 return "Bu az önce yapıldı, ikinci kez yapılmadı."
             try:
+                found = turn and self._sure(turn)
+                if found:
+                    return found[0] or "Tamam, yapıldı."
                 return str(self.tools[call.name].call(call.args))
             except KeyError:
                 return "Böyle bir araç yok."

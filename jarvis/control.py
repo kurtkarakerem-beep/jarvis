@@ -67,6 +67,7 @@ def _roots(hwnd):
 
 def buttons(hwnd=None) -> list[dict]:
     """Penceredeki basılabilir yerler: ad, tür, kutu (sol, üst, sağ, alt; fiziksel piksel)."""
+    from comtypes import COMError
     hwnd = hwnd or target()
     ua, api = _automation()
     wanted = None
@@ -86,16 +87,19 @@ def buttons(hwnd=None) -> list[dict]:
             print("Düğmeler okunamadı:", type(e).__name__)
             continue
         for k in range(min(found.Length, 600)):
-            e = found.GetElement(k)
-            box = e.CachedBoundingRectangle
-            x, y = (box.left + box.right) // 2, (box.top + box.bottom) // 2
-            name = " ".join((e.CachedName or "").split())[:80]
-            if not name or box.right - box.left < 4 or box.bottom - box.top < 4 or not (l <= x <= r and t <= y <= b) or (name, x, y) in known:
+            try:
+                e = found.GetElement(k)
+                box = e.CachedBoundingRectangle
+                x, y = (box.left + box.right) // 2, (box.top + box.bottom) // 2
+                name = " ".join((e.CachedName or "").split())[:80]
+                if not name or box.right - box.left < 4 or box.bottom - box.top < 4 or not (l <= x <= r and t <= y <= b) or (name, x, y) in known:
+                    continue
+                known.add((name, x, y))
+                secret, kind = bool(e.GetCachedPropertyValue(SECRET)), KINDS[e.CachedControlType]
+                out.append({"deger": str(e.GetCachedPropertyValue(VALUE) or "")[:300] if kind == "yazı alanı" and not secret else "", "ad": name, "tur": kind, "kutu": (box.left, box.top, box.right, box.bottom),
+                            "gizli": secret, "menu": root != hwnd})
+            except COMError:        # düğme biz okurken kayboldu
                 continue
-            known.add((name, x, y))
-            secret, kind = bool(e.GetCachedPropertyValue(SECRET)), KINDS[e.CachedControlType]
-            out.append({"deger": str(e.GetCachedPropertyValue(VALUE) or "")[:300] if kind == "yazı alanı" and not secret else "", "ad": name, "tur": kind, "kutu": (box.left, box.top, box.right, box.bottom),
-                        "gizli": secret, "menu": root != hwnd})
     return out
 
 
