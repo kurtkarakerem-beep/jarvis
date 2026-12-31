@@ -28,7 +28,7 @@ const altyazi = m => { $('#altyazi').textContent = m.length > 150 ? '…' + m.sl
 
 // -- konuşma
 const HALLER = { hazir: 'Hazırım', baglaniyor: 'Bağlanıyorum…', dinliyor: 'Dinliyorum', dusunuyor: 'Bakıyorum…', konusuyor: 'Konuşuyorum' };
-const HATALAR = { anahtar: 'Gemini anahtarın yok ya da kabul edilmedi. Ayarlar’dan gir.', baglanti: 'Google’a ulaşamadım. İnternetine bak, sonra ortaya dokun.', sinir: 'Ücretsiz kullanım sınırı doldu. Biraz sonra yeniden dene.', mikrofon: 'Mikrofona izin vermeden seni duyamam. Telefon ayarlarında Jarvis’e mikrofon izni ver.', kod: '' };
+const HATALAR = { anahtar: 'Gemini anahtarın yok ya da kabul edilmedi. Ayarlar’dan gir.', baglanti: 'Google’a ulaşamadım. İnternetine bak, sonra ortaya dokun.', sinir: 'Ücretsiz kullanım sınırı doldu. Biraz sonra yeniden dene.', mikrofon: 'Mikrofona izin vermeden seni duyamam. ' + (WEB ? 'Tarayıcının bu site için ayarlarından mikrofona izin ver, sonra sayfayı yenile.' : 'Telefon ayarlarında Jarvis’e mikrofon izni ver.'), kod: '' };
 let sonIstek = '';
 const canli = window.canli = new Canli({
   anahtar: () => T.anahtar(),
@@ -42,7 +42,7 @@ const canli = window.canli = new Canli({
 function gelis() { const once = kusak(); ayar.konusma++; kaydet(); if (kusak() !== once) { giy(); gostergeler(); } }
 function sistem() {
   const k = kisi(), s = ayar.hitap || ayar.isim || 'dostum', d = new Date();
-  return `Sen ${k.name} adında, ${ayar.isim || 'kullanıcı'} için çalışan Türkçe konuşan bir telefon asistanısın. ${WEB ? 'Kullanıcının tarayıcısında açık bir sayfasın: telefonun alarmına, fenerine, uygulamalarına ve ekranına erişemezsin; bunlar istenirse Android uygulamasını kurmasını öner.' : 'Kullanıcının Android telefonunda çalışan bir uygulamasın; telefonu araçlarınla kullanırsın.'} Cevapların sesli okunur: kısa, doğal, sıcak konuş; madde işareti, emoji, uzun adres kullanma.
+  return `Sen ${k.name} adında, ${ayar.isim || 'kullanıcı'} için çalışan Türkçe konuşan bir telefon asistanısın. ${WEB ? 'Kullanıcının tarayıcısında açık bir sayfasın: telefonun alarmına, fenerine, uygulamalarına ve ekranına erişemezsin; ' + (T.iphone ? 'bu bir iPhone, burada yapamadığını açıkça söyle. Bir uygulama açman istenirse onun web sitesini site_ac ile aç.' : 'bunlar istenirse Android uygulamasını kurmasını öner.') : 'Kullanıcının Android telefonunda çalışan bir uygulamasın; telefonu araçlarınla kullanırsın.'} Cevapların sesli okunur: kısa, doğal, sıcak konuş; madde işareti, emoji, uzun adres kullanma.
 Tarzın: ${k.style.replaceAll('{hitap}', s)}
 Bir iş istenince tek söz söylemeden ÖNCE ilgili aracı ÇAĞIR, konuşmaya ancak sonucu gelince başla ve sonucu bir kez, tek cümleyle söyle. Aracı çağırmadan "yaptım", "kurdum", "not ettim" demek yalandır, hiç yapma. Kullanıcı kendisiyle ilgili kalıcı bir şey söyler ya da "unutma" derse hatirla aracını çağır. Aracı olmayan bir işi yapamadığını açıkça söyle ve en yakın yolu öner. Güncel bilgi, haber, fiyat ve maç için Google aramasını kullan.
 Araçlara ve mesajlara yalnız asıl sözü ver: "yaz", "şunu yaz", "diye yaz", "ara" gibi komut sözleri metne girmez.
@@ -161,13 +161,15 @@ $('#foto').onchange = async e => {
 const perde = $('#kur');
 function ayarAc() {
   const ilk = !ayar.isim; $('#kurbas').textContent = ilk ? 'Tanışalım' : 'Ayarlar'; $('#kaydet').textContent = ilk ? 'Başla' : 'Kaydet'; $('#isim').value = ayar.isim; $('#hitap').value = ayar.hitap; $('#sehir').value = ayar.sehir; $('#anahtar').value = ''; $('#anahtar').placeholder = T.anahtar() ? 'Kayıtlı. Değiştirmek için yenisini yapıştır' : 'Anahtarı buraya yapıştır';
-  $('#kuruyari').textContent = ''; $('#yukseklik').value = ayar.ses; $('#vazgec').hidden = ilk; $('#ayarek').hidden = ilk; $('#kamerayon').textContent = ayar.on ? 'Ön kamera' : 'Arka kamera'; $('#hakkinda').textContent = HAKKINDA; $('#surum').textContent = 'Sürüm ' + SURUM;
+  $('#kuruyari').textContent = ''; $('#yukseklik').value = ayar.ses; $('#vazgec').hidden = ilk; $('#ayarek').hidden = ilk; $('#simgeekle').hidden = !(T.iphone && !T.simgeden); $('#kamerayon').textContent = ayar.on ? 'Ön kamera' : 'Arka kamera'; $('#hakkinda').textContent = HAKKINDA; $('#surum').textContent = 'Sürüm ' + SURUM;
   $('#hatira').replaceChildren(...(hatira.length ? hatira.map(h => { const b = document.createElement('button'); b.textContent = h + '  ×'; b.style.cssText = 'display:block;width:100%;text-align:left;margin-bottom:6px'; b.onclick = () => { hatira = hatira.filter(x => x !== h); defter.koy('hatira', hatira); ayarAc(); }; return b; }) : ['Henüz bir şey yok.'])); perde.hidden = false;
 }
 $('#ayar').onclick = ayarAc; $('#vazgec').onclick = () => perde.hidden = true; $('#anahtaral').onclick = () => T.adresAc('https://aistudio.google.com/apikey');
 $('#yapistir').onclick = async () => { const k = (await T.pano()).trim(), x = /^[\w.-]{20,200}$/.test(k); if (x) $('#anahtar').value = k; $('#kuruyari').textContent = x ? `Anahtar yapıştı. Şimdi ${$('#kaydet').textContent}’a bas.`.replace('Kaydet’a', 'Kaydet’e').replace('Başla’a', 'Başla’ya') : 'Kopyalanmış bir anahtar bulamadım. Google sayfasında kopyalama simgesine bas, sonra buraya dön.'; };
 $('#paylas').onclick = () => T.mesaj(DAVET);
-if (WEB) { $('#guncelbak').hidden = true; $('#saklama').textContent = 'Anahtar yalnız bu tarayıcıda durur, şifrelenmez; başkasının telefonunda kullanma.'; document.addEventListener('click', () => canli.uyan()); }
+if (WEB) { $('#guncelbak').hidden = true; $('#saklama').textContent = 'Anahtar yalnız bu tarayıcıda durur, şifrelenmez; başkasının telefonunda kullanma.'; document.addEventListener('click', () => canli.uyan()); document.addEventListener('visibilitychange', () => { if (!document.hidden && canli.istek) canli.uyan(); }); }
+// iPhone klavyesi sayfayı kısaltmaz, üstüne biner: yazı kutusu görünen yere sığsın
+if (T.iphone && window.visualViewport) { const g = window.visualViewport, sigdir = () => { const acik = g.scale < 1.01 && innerHeight - g.height > 120; document.body.style.height = acik ? g.height + 'px' : ''; if (acik) scrollTo(0, 0); }; g.addEventListener('resize', sigdir); g.addEventListener('scroll', sigdir); }
 $('#kamerayon').onclick = () => { ayar.on = !ayar.on; kaydet(); $('#kamerayon').textContent = ayar.on ? 'Ön kamera' : 'Arka kamera'; if (kamera) { kameraKapat(); kameraAc(); } };
 $('#yukseklik').oninput = e => { ayar.ses = +e.target.value; kaydet(); };
 $('#sil').onclick = () => { gecmis = []; defter.koy('gecmis', gecmis); $('#sohbet').textContent = ''; canli.sap = null; perde.hidden = true; };

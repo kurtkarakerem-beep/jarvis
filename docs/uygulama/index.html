@@ -51,6 +51,7 @@ header button { border:0; background:none; padding:8px 0 8px 10px; color:var(--s
 .perde label input, .perde label textarea { margin-top:5px; }
 .perde .sira { display:flex; gap:8px; } .perde .sira button { flex:1; }
 .perde .soluk { color:var(--soluk); font-size:15px; }
+#simgeekle { border:1px solid var(--ana); background:var(--kart); padding:12px 14px; }
 .perde .uyari { color:#ffb35c; min-height:1.4em; }
 .perde section { border-top:1px solid var(--cizgi); padding-top:12px; display:flex; flex-direction:column; gap:10px; }
 input[type=range] { padding:0; border:0; background:none; accent-color:var(--ana); height:44px; }
@@ -85,6 +86,7 @@ input[type=range] { padding:0; border:0; background:none; accent-color:var(--ana
 
 <div class="perde" id="kur" hidden>
   <h2 id="kurbas">Tanışalım</h2>
+  <p id="simgeekle" hidden>iPhone'da önce Jarvis'i ana ekranına koy: Safari'de Paylaş düğmesine, sonra “Ana Ekrana Ekle”ye bas. Bilgilerini o simgeden açınca gir; Safari'de girdiklerin oraya geçmez.</p>
   <label>Adın<input id="isim" autocomplete="off" maxlength="30"></label>
   <label>Sana nasıl sesleneyim? Boş bırakırsan adınla.<input id="hitap" autocomplete="off" maxlength="30"></label>
   <label>Şehrin, hava durumu için<input id="sehir" autocomplete="off" maxlength="40"></label>
