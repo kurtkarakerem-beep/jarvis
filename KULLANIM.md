@@ -14,7 +14,7 @@ Kartları beyaz başlığından sürükleyip taşıyabilirsin; "panelleri topla"
 
 ### Sade ekran
 
-Jarvis artık tek, sade bir ekranla açılır: ortada reaktör (her açılışta elde yapılmış yuvarlak ilk hâlinden başlar, 16 saniyede üçgen yeni nesle gelişir ve öyle kalır), solda saat, hava ve sohbet, sağda bilgisayar, takvim ve yaptıkları. Öteki kartlar **Diğer > Kartlar** menüsünde; "haberleri büyüt" ya da "radarı aç" deyince de gelirler. Eski iki ekranlı düzen için "komuta masası", dönmek için "sade ekran" de. Açılış gösterisine tıklayınca geçilir, Ayarlar'dan kapatılır.
+Jarvis artık tek, sade bir ekranla açılır: ortada reaktör (her açılışta elde yapılmış yuvarlak ilk hâlinden başlar, 5 dakikada bir kuşak gelişir, 20 dakika sonra üçgen yeni nesle varıp öyle kalır; çevresinde modül küresi, akan kod ve altta reaktör, işlemci, internet, disk göstergeleri var), solda saat, hava ve sohbet, sağda bilgisayar, takvim ve yaptıkları. Öteki kartlar **Diğer > Kartlar** menüsünde; "haberleri büyüt" ya da "radarı aç" deyince de gelirler. Eski iki ekranlı düzen için "komuta masası", dönmek için "sade ekran" de. Açılış gösterisine tıklayınca geçilir, Ayarlar'dan kapatılır.
 
 ### Yan ekranda çalışma
 
