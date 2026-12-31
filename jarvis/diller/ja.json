@@ -208,7 +208,7 @@
 "Kamera açılıyor…": "カメラを起動しています…",
 "Kamera kapandı, nöbet bitti.": "カメラをオフにしました。監視終了です。",
 "Kamera no": "カメラ番号",
-"Kameradan 8 saniye çıkarsan kilitler, dönünce kendiliğinden açar.": "8秒間カメラから離れるとロックし、戻ると自動的に解除します。",
+"Kameradan 12 saniye çıkarsan kilitler, dönünce kendiliğinden açar.": "12秒間カメラから離れるとロックし、戻ると自動的に解除します。",
 "Kameradan görüntü alamadım.": "カメラから映像を取得できませんでした。",
 "Kameralar": "カメラ",
 "Kamerayı açıyorum, seni göreceğim.": "カメラをオンにします。あなたを見ています。",

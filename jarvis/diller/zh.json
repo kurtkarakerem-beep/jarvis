@@ -208,7 +208,7 @@
 "Kamera açılıyor…": "正在打开摄像头…",
 "Kamera kapandı, nöbet bitti.": "摄像头已关闭，监测结束。",
 "Kamera no": "摄像头编号",
-"Kameradan 8 saniye çıkarsan kilitler, dönünce kendiliğinden açar.": "离开镜头 8 秒后我会自动锁定，回来时会自动重新开启。",
+"Kameradan 12 saniye çıkarsan kilitler, dönünce kendiliğinden açar.": "离开镜头 12 秒后我会自动锁定，回来时会自动重新开启。",
 "Kameradan görüntü alamadım.": "无法获取摄像头画面。",
 "Kameralar": "摄像头",
 "Kamerayı açıyorum, seni göreceğim.": "正在打开摄像头，准备看着你。",
