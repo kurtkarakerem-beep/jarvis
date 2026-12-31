@@ -841,11 +841,13 @@ class MainWindow(QMainWindow):
             return self.open_meet()
         if not self.core.settings["izin_soruldu"]:
             self.open_permissions()
+            self.sheet.accepted.connect(self.core_view.evolve)
 
     def open_meet(self):
         self.sheet = dialog = guardian.MeetDialog(self, self.core)
 
         def met():
+            self.core_view.evolve()             # pencere önünü kapatmıştı, baştan izlensin
             self._refresh_names()
             self.first_run()
             self.core.greet()
@@ -899,6 +901,8 @@ class MainWindow(QMainWindow):
         self.intro = rings.Boot(self.centralWidget(), Skin.now, hud.ink, c.name, lambda: [
             ("Ses", c.settings["konusma_acik"]), ("Mikrofon", c.listening), ("Zekâ", c.brain.ready), ("Kamera tepkileri", c.settings["tepki"]), ("Telefon", c.settings["telefon_acik"])])
         self.intro.setGeometry(self.centralWidget().rect())
+        self.core_view.evolve(wait=True)
+        self.intro.done.connect(self.core_view.evolve)      # ilk reaktör gözün önünde yeni nesle gelişir
         self.intro.done.connect(self.input.setFocus)
         self.intro.done.connect(self.first_run)
         self.intro.show()

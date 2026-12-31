@@ -34,7 +34,7 @@ class Layer:
         self.path = QPainterPath()
         for start, span in pieces:
             self.path.addPath(block(r0, r1, start, span))
-        self.r, self.speed, self.kind, self.alpha = r1, speed, kind, alpha
+        self.r, self.low, self.speed, self.kind, self.alpha = r1, r0, speed, kind, alpha
 
 
 def scatter(rng, count, fill, low=.35, high=1.0):
@@ -67,14 +67,20 @@ class Rings:
         self.layers = layers()
         self.wave = np.zeros(96)
 
-    def draw(self, p, cx, cy, r, t, e, s, level=0.0, born=1.0, ink=None, look=(0.0, 0.0)):
-        """t saat, e güç (0-1), level o anki ses, born açılışta 0'dan 1'e, look baktığı yön: içerideki halkalar daha çok kayar."""
+    def draw(self, p, cx, cy, r, t, e, s, level=0.0, born=1.0, ink=None, look=(0.0, 0.0), gen=4.0):
+        """t saat, e güç (0-1), level o anki ses, born açılışta 0'dan 1'e, look baktığı yön: içerideki halkalar daha çok kayar.
+        gen: Jarvis'in reaktörünün kuşağı; reaktör küçüldükçe çevresinde halkalara yer açılır."""
+        from . import reaktor
         colors = s.main, s.accent, s.dim
+        mark = s.id == "jarvis"                     # reaktör yalnız Jarvis'in; Friday ve Ultron'un göbeği ışık
+        heart = reaktor.size(gen) if mark else 0.0
+        room = lambda low: max(0.0, min(1.0, (low - heart) / .08))
         p.save()
         p.translate(cx, cy)
         p.setPen(Qt.PenStyle.NoPen)
         for n, layer in enumerate(self.layers):
             k = max(0.0, min(1.0, born * (len(self.layers) + 5) / 5 - (len(self.layers) - n) / 5))       # içeriden dışarı kurulur
+            k = min(k, room(layer.low))
             if not k:
                 continue
             k = 1 - (1 - k) ** 3
@@ -92,21 +98,26 @@ class Rings:
         self.wave[0] = min(1.0, level * 1.3 + e * .25 + .05 * math.sin(t * 5))
         tall = np.concatenate([self.wave, self.wave[::-1]])
         a = np.arange(len(tall)) * math.tau / len(tall) - math.pi / 2
-        mid, half = .54, .012 + .062 * np.clip(tall, 0, 1)
+        mid, thin, tallest = (.585, .006, .024) if mark else (.54, .012, .062)
+        half = thin + tallest * np.clip(tall, 0, 1)
         rows = np.stack([(mid - half) * np.cos(a), (mid - half) * np.sin(a), (mid + half) * np.cos(a), (mid + half) * np.sin(a)], 1) * r
-        p.setPen(QPen(ink(s.accent, 215 * born), max(1.2, r * .006), cap=Qt.PenCapStyle.RoundCap))
-        p.drawLines([QLineF(*q) for q in rows.tolist()])
+        if room(.62):
+            p.setPen(QPen(ink(s.accent, 215 * born * room(.62)), max(1.2, r * .006), cap=Qt.PenCapStyle.RoundCap))
+            p.drawLines([QLineF(*q) for q in rows.tolist()])
         from .cyber import reticle
-        reticle(p, r, e, s, born, t)
+        if room(.92):
+            reticle(p, r, e, s, born * room(.92), t)
         # göbek
         p.translate(look[0] * r * .13, look[1] * r * .13)
         p.setPen(Qt.PenStyle.NoPen)
         beat = max(0.0, math.sin(t * 2.2)) ** 6 + .5 * max(0.0, math.sin(t * 2.2 - .9)) ** 6       # kalp gibi çift atım
         e = min(1.0, e + .35 * beat)
+        if mark:
+            reaktor.draw(p, r * heart, gen, t, e, s, min(1.0, level), born)
+            p.restore()
+            return
         glow = QRadialGradient(0, 0, r * .34)
-        mark = s.id == "jarvis"       # J yalnız Jarvis'in; Friday ve Ultron'un göbeği ışık
-        for at, color, alpha in (((0, s.accent, 120 + 70 * e), (.45, s.main, 80 + 60 * e), (1, s.main, 0)) if mark
-                                 else ((0, "#ffffff", 235), (.16, s.text, 190), (.42, s.accent, 70 + 60 * e), (1, s.main, 0))):
+        for at, color, alpha in ((0, "#ffffff", 235), (.16, s.text, 190), (.42, s.accent, 70 + 60 * e), (1, s.main, 0)):
             glow.setColorAt(at, ink(color, alpha * born))
         p.setBrush(glow)
         p.drawEllipse(QPointF(0, 0), r * .34, r * .34)
@@ -117,10 +128,6 @@ class Rings:
         for k in range(3):
             p.drawArc(QRectF(-r * .235, -r * .235, r * .47, r * .47), int((k * 120 + 12) * 16), 78 * 16)
         p.restore()
-        if mark:
-            from .logo import draw, stamp
-            size = r * (.30 if born >= 1 else .30 + .16 * math.sin(math.pi * born)) * (1 + .05 * e + .10 * min(1.0, level))
-            stamp(p, size, s) if born >= 1 else draw(p, 0, 0, size, s, born=born)
         p.restore()
 
 
@@ -175,7 +182,7 @@ class Boot(QWidget):
         p.fillRect(QRectF(0, cy - 1, w, 2), beam)
         grow = max(0.0, min(1.0, (t - .35) / 1.9))
         if grow:
-            self.rings.draw(p, cx, cy, r, 9 + t * 2.2 * (2 - grow), .2 + .5 * math.sin(math.pi * grow), s, .7 * math.sin(math.pi * grow), grow, ink)
+            self.rings.draw(p, cx, cy, r, 9 + t * 2.2 * (2 - grow), .2 + .5 * math.sin(math.pi * grow), s, .7 * math.sin(math.pi * grow), grow, ink, gen=0.0)      # ilk reaktör yanar; ana ekranda gelişir
         for k in range(2):                                    # dışarı yayılan halka
             wave = (t - 1.5 - .25 * k) / .9
             if 0 < wave < 1:

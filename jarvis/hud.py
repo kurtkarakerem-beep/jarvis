@@ -736,6 +736,8 @@ class CoreView(QWidget):
         self.land, self.marks, self.spin, self.aim, self.aim_until = None, [], 20.0, None, 0.0
         self.face, self.face_until = (0.0, 0.0), 0.0
         self.lean, self.born = [0.0, 0.0], None     # bakış açısı (derece); açılış gösterisinin başı
+        self.settled = False
+        self.grown = None                           # reaktörün gelişmeye başladığı an; inf: açılış gösterisi bitsin diye bekler
         self.orb, self.rings, self.plain = Orb(), Rings(), False      # plain: sade ekran, halkalı çekirdek
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -763,9 +765,19 @@ class CoreView(QWidget):
     def look_at(self, lat, lon):
         self.aim, self.aim_until = (lat, lon), time.monotonic() + 14
 
+    def evolve(self, wait=False):
+        """Reaktör ilk hâline döner ve yeni nesle doğru gelişir. wait: ilk hâlinde bekler."""
+        self.grown = math.inf if wait else time.monotonic()
+        self._pace()
+
+    def gen(self) -> float:
+        from . import reaktor
+        return 0.0 if self.grown is None else reaktor.stage(time.monotonic() - self.grown)
+
     def _pace(self):
         busy = self.old is not None or self.born is None or time.monotonic() - self.born < 2.6 or self.state != "hazir" or self.energy > .16
-        want = 33 if busy and self.state != "dinliyor" or self.voice > .01 else 80
+        growing = self.who == "jarvis" and self.grown not in (None, math.inf) and self.gen() < 4
+        want = 33 if growing or busy and self.state != "dinliyor" or self.voice > .01 else 80
         if self.timer.interval() != want:
             self.timer.setInterval(want)
 
@@ -781,6 +793,8 @@ class CoreView(QWidget):
         self.clock += dt * (.5 + 1.8 * self.energy)
         if self.born is None:
             self.born = now
+            if self.grown is None:
+                self.grown = now
         here = QCursor.pos() - self.mapToGlobal(self.rect().center())       # fareye doğru hafifçe döner: derinlik böyle anlaşılır
         want = (max(-1.0, min(1.0, here.x() / 900)) * 15 + 6 * math.sin(self.clock * .5), max(-1.0, min(1.0, here.y() / 600)) * -12 + 5 * math.cos(self.clock * .37))
         if now < self.face_until:                                             # yüz görünüyorsa fareye değil ona bakar
@@ -878,9 +892,15 @@ class CoreView(QWidget):
         t, e = self.clock, self.energy
         age = 9.0 if self.born is None else time.monotonic() - self.born
         born = 1 - (1 - max(0.0, min(1.0, age / 1.8))) ** 3
+        from . import reaktor
+        gen, loud = self.gen(), max(self.level if self.state == "konusuyor" else 0.0, min(1.0, self.voice * 9))
+        if gen >= reaktor.LAST and not self.settled:
+            reaktor.clear()
+        self.settled = gen >= reaktor.LAST
         if self.plain:
-            self.rings.draw(p, cx, cy, r, t * 2, e, s, max(self.level if self.state == "konusuyor" else 0.0, min(1.0, self.voice * 9)), born, ink, [a / 18 for a in self.lean])
+            self.rings.draw(p, cx, cy, r, t * 2, e, s, loud, born, ink, [a / 18 for a in self.lean], gen)
             return
+        born *= reaktor.smooth((gen - .8) / 2.4)          # küre, reaktör küçüldükçe çevresinde doğar
         ratio = p.device().devicePixelRatioF()
         side = max(48, int(r * 2.16 * ratio))
         sheet = self.orb.image(side, t, e, s, (math.radians(self.lean[0]), -math.radians(self.lean[1])), born)
@@ -899,6 +919,10 @@ class CoreView(QWidget):
         for at, alpha in ((0, 0), (.5, 70 + 130 * e), (1, 0)):
             flare.setColorAt(at, ink(s.text, alpha * born))
         p.fillRect(QRectF(cx - r * .8, cy - 1, r * 1.6, 2), flare)
+        p.restore()
+        p.save()
+        p.translate(cx, cy)
+        reaktor.draw(p, r * reaktor.size(gen) * (1 - .25 * reaktor.smooth(gen / 4)), gen, t * 2, e, s, loud)
         p.restore()
 
     def _friday(self, p, cx, cy, r, s):
