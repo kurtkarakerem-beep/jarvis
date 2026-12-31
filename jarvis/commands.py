@@ -146,7 +146,8 @@ class CommandRouter:
              lambda m, t: self.sketch(self._scene(self._span(m, t, "q" if m["q"] else "k")))),
             (r"^(?:gorsel|resim) (?:olustur|ciz|yap|uret)\s*[:,]?\s+(?P<q>.{3,})$", lambda m, t: self.draw(self._span(m, t, "q"))),
             (r"^(?P<q>.{3,}?) (?:gorseli|resmi) (?:olustur|ciz|yap|uret)$", lambda m, t: self.draw(self._span(m, t, "q"))),
-            (r"^hakkinda$|^seni kim(?:ler)? (?:yapti|gelistirdi)$|^gelistiricilerin kim(?:ler)?$", lambda m, t: self._ui("hakkinda", "Beni Kerem Kurtkara ve Bora Çarkçı geliştirdi, kodu Claude Code yazdı. İlham kaynağımız Alp Ünlü.")),
+            (r"^hakkinda$|^(?:peki )?seni (?:kim(?:ler)?|google(?: mi)?) (?:yapti|gelistirdi|yaratti|kodladi|tasarladi|uretti)(?: mi)?$|^(?:peki )?kim(?:ler)? (?:yapti|gelistirdi|yaratti|kodladi) seni$"
+             r"|^(?:peki )?(?:senin )?(?:gelistirici|yapimci|yaratici)(?:n|lerin|ler) kim(?:ler|dir|lerdir)?$|^(?:peki )?kim(?:ler)? (?:senin )?(?:gelistirici|yapimci|yaratici)(?:n|lerin)$", lambda m, t: self._ui("hakkinda", about.WHO)),
             (r"^(?:sen )?tehlikeli(?: misin| mi)?$|^(?:seni )?ne(?:den|ye|den dolayi)? (?:yaptilar|yapildin|yaptiniz)$|^(?:benim )?beynimi (?:mi )?(?:ele gecir|ye|kontrol)\w*(?: misin| mi)?$|^bilgisayarima zarar verir misin$|^sana guven(?:ebilir miyim|eyim mi)$|^reklam(?:in)? var mi$|^kendini anlat$",
              lambda m, t: about.WHY),
             (r"^izin(?:ler|leri|lerim|lerimi)(?: (?:ac|goster|degistir|ayarla))?$", lambda m, t: self._ui("izinler", "İzinlerin burada.")),

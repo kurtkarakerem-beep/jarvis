@@ -10,7 +10,7 @@ import time
 import typing
 from datetime import datetime
 
-from . import control, dil, guard, persona, play, recall, store, tools
+from . import about, control, dil, guard, persona, play, recall, store, tools
 from .tools import ToolError
 
 MAX_STEPS, LONG_STEPS = 25, 250      # bir istekte en çok adım; kontrol Jarvis'teyken daha uzun işler de biter
@@ -967,7 +967,7 @@ class Brain:
         return SYSTEM.format(name=self.settings["asistan_adi"] if who.id == "jarvis" else who.name, user=user, memories=memories,
                              style=f"{who.style.replace('{hitap}', store.call(self.settings))} {who.role} Başka bir iş istenirse onu da sen yap, karakter değiştirme.",
                              asking=(DIRECT if self.settings["sormadan"] else CAREFUL).format(user=user)) + (
-            "\n\n" + persona.TUTOR if getattr(self.host, "tutoring", False) else "") + dil.rule()
+            "\n\n" + persona.TUTOR if getattr(self.host, "tutoring", False) else "") + about.IDENTITY + dil.rule()
 
     def _ask(self, text: str, images=()) -> str:
         self.cancelled, self.host.looked = False, bool(images)
