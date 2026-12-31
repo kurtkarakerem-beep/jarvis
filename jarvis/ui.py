@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 
 import psutil
@@ -648,7 +649,7 @@ def qr(text: str, most: int = 300) -> QPixmap:
 class AppDialog(QDialog):
     """Jarvis'in telefon uygulamasını QR kodla telefona verir; kablo yalnız yedek yoldur."""
     done_ = pyqtSignal(str)
-    LINK = f"https://github.com/{about.REPO}/releases/latest/download/jarvis-telefon.apk"
+    LINK = about.GET                     # kurulum sayfası: Android'de uygulama hemen iner, iPhone'da tarayıcıda açılır
     SHOWN = 60_000                       # anahtar kodu ekranda en çok bu kadar kalır
 
     def __init__(self, parent, core):
@@ -666,7 +667,7 @@ class AppDialog(QDialog):
         left.addWidget(self.under)
         left.addStretch()
         right.setSpacing(10)
-        for w in (label("1. Telefonun kamerasını bu koda tut, çıkan bağlantıya dokun. Uygulama iner.", "", True),
+        for w in (label("1. Telefonun kamerasını bu koda tut, çıkan bağlantıya dokun. Android'de uygulama iner.", "", True),
                   label("2. İnen dosyayı aç. Telefon sorarsa “Bu kaynaktan izin ver”i açıp Yükle'ye bas.", "", True),
                   label("3. Uygulamada adını yaz, “QR kodla al”a bas. Sonra buradan anahtar kodunu gösterip okut:", "", True)):
             right.addWidget(w)
@@ -682,11 +683,13 @@ class AppDialog(QDialog):
         box.setSpacing(12)
         box.addWidget(label("Jarvis'i telefonuna kur", "title"))
         box.addLayout(both)
-        box.addWidget(label("Android 8 ve üstünde çalışır. Uygulama GitHub'daki yayından iner; sonraki güncellemeler telefona bildirim olarak gelir.", "dim", True))
+        box.addWidget(label("Android 8 ve üstü; iPhone'da tarayıcıda açılır. Arkadaşların da bu kodla, bilgisayarsız kurabilir.", "dim", True))
         box.addWidget(self.status)
         ok = button("Tamam", self.accept, "primary")
         ok.setDefault(True)
         row.addWidget(self.go)
+        row.addWidget(button("WhatsApp'tan davet et", self.invite))
+        row.addWidget(button("Daveti kopyala", self.copy))
         row.addStretch()
         row.addWidget(ok)
         box.addLayout(row)
@@ -706,8 +709,19 @@ class AppDialog(QDialog):
     def show_app(self):
         self.hide_key.stop()
         self.code.setPixmap(qr(self.LINK, 270))
-        self.under.setText("Uygulamayı indirme kodu")
+        self.under.setText("Kurulum kodu")
         self.key.setText("Anahtar kodunu göster")
+
+    def invite(self):
+        """WhatsApp'ı hazır metinle açar; kişiyi ve göndermeyi kullanıcı seçer."""
+        tools.open_url("https://wa.me/?" + urllib.parse.urlencode({"text": about.INVITE}))
+        self.last = "WhatsApp açıldı. Kişiyi seçip gönder."
+        self.refresh()
+
+    def copy(self):
+        QApplication.clipboard().setText(about.INVITE)
+        self.last = "Davet kopyalandı, istediğin yere yapıştır."
+        self.refresh()
 
     def show_key(self):
         """Gemini anahtarı yalnız ekrandan telefona geçer; ağa çıkmaz, bir dakika sonra gizlenir."""
@@ -2378,6 +2392,18 @@ class MainWindow(QMainWindow):
             self.tray.show()
             self.tray.showMessage("Jarvis güncellemesi geldi", f"{found['surum']} sürümü hazır. Güncellemek için dokun.", self.tray.icon(), 15000)
             QTimer.singleShot(60000, self.tray.hide)
+
+    def suggest_phone(self):
+        """Telefon uygulaması bir kez, bildirimle önerilir; tanışma bitmeden ve güncelleme haberi varken çıkmaz."""
+        s = self.core.settings
+        if s["telefon_onerildi"] or not s["tanisildi"] or getattr(self, "update_box", None) or not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        s.update(telefon_onerildi=True)
+        self.phone_tray = QSystemTrayIcon(self.windowIcon() if not self.windowIcon().isNull() else QGuiApplication.windowIcon(), self)
+        self.phone_tray.messageClicked.connect(lambda: (self.come_forward(), self.open_app()))
+        self.phone_tray.show()
+        self.phone_tray.showMessage("Jarvis telefonuna da gelir", "QR kodu okut, kablosuz kurulsun. Kodu görmek için dokun.", self.phone_tray.icon(), 15000)
+        QTimer.singleShot(60000, self.phone_tray.hide)
 
     def come_forward(self):
         """Uygulama ikinci kez açılmak istendi: yenisi yerine bu pencere öne gelir."""

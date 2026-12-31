@@ -1,9 +1,12 @@
 """Kim yaptı, neyle yapıldı, neden yapıldı. Hakkında penceresi, sözlü açıklama ve sertifikalar buradan okur."""
 from __future__ import annotations
 
-VERSION = "1.0.4"
+VERSION = "1.0.5"
 REPO = "kurtkarakerem-beep/jarvis"            # GitHub'daki yer: "hesap/depo". Boşken güncelleme aranmaz.
 DATE = "31.12.2026"
+SITE = "https://{}.github.io/{}/".format(*REPO.split("/"))      # kurulum sayfası: docs klasörü, GitHub Pages
+GET = SITE + "#telefon"                       # QR kod ve davet burayı açar, Android'de uygulama hemen iner
+INVITE = f"Jarvis'i dene: Türkçe konuşan yardımcı, ücretsiz. Telefonuna ya da bilgisayarına kurmak için dokun: {GET}"
 MAKERS = ("Kerem Kurtkara", "Bora Çarkçı")
 
 ABOUT = (

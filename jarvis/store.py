@@ -28,6 +28,7 @@ DEFAULTS = {
     "kullanici_adi": "Efendim",
     "hitap": "",                # Jarvis sana ne desin: "reisim", "efendim"...; boşsa adın
     "dil": "tr",                # konuşma, dinleme ve ekran dili (jarvis/dil.py)
+    "telefon_onerildi": False,  # telefon uygulaması bir kez önerilir
     "tanisildi": False,         # dil, ad ve hitap bir kez sorulur
     "sehir": "",
     "konusma_acik": True,
