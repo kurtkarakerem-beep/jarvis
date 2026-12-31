@@ -3,7 +3,7 @@
 Bilgisayarını konuşarak kullanmanı sağlayan masaüstü asistanı. Türkçe başlar; ilk açılışta 110'dan çok dilden birini seçersin. Ücretsiz, reklamsız ve kodu açık.
 
 **Geliştiriciler:** Kerem Kurtkara ve Bora Çarkçı. Kod Claude Code ile yazıldı.
-**Sürüm:** 1.0.3, 31.12.2026
+**Sürüm:** 1.0.4, 31.12.2026
 
 ## Neler yapar
 
