@@ -1256,6 +1256,7 @@ class Core(QObject):
             "işi atlama.") + dil.rule()
 
     def _live_heard(self, text):
+        self.brain.talked()
         digits = spoken_digits(text)
         if digits and len(digits) == self.pins.length("ozel"):
             if self.pins.check("ozel", digits):

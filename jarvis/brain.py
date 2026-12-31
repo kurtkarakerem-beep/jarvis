@@ -967,7 +967,7 @@ class Brain:
         return SYSTEM.format(name=self.settings["asistan_adi"] if who.id == "jarvis" else who.name, user=user, memories=memories,
                              style=f"{who.style.replace('{hitap}', store.call(self.settings))} {who.role} Başka bir iş istenirse onu da sen yap, karakter değiştirme.",
                              asking=(DIRECT if self.settings["sormadan"] else CAREFUL).format(user=user)) + (
-            "\n\n" + persona.TUTOR if getattr(self.host, "tutoring", False) else "") + about.IDENTITY + dil.rule()
+            "\n\n" + persona.TUTOR if getattr(self.host, "tutoring", False) else "") + f"\n\n{persona.HUMAN}\n\n{persona.inner(datetime.now(), self.settings['son_sohbet'])}" + about.IDENTITY + dil.rule()
 
     def _ask(self, text: str, images=()) -> str:
         self.cancelled, self.host.looked = False, bool(images)
@@ -986,7 +986,13 @@ class Brain:
             del self.history[start:]  # yarım kalan tur sonraki istekleri bozmasın
             raise
         self.recent.append((text, answer))
+        self.talked()
         return answer
+
+    def talked(self):
+        """Son sohbetin zamanı; dosyaya en çok on dakikada bir yazılır."""
+        if time.time() - self.settings["son_sohbet"] > 600:
+            self.settings.update(son_sohbet=time.time())
 
     def _forget_pictures(self):
         """Eski görüntüler her istekte yeniden yollanmasın: cevap hızlanır, ücretsiz sınır geç dolar."""

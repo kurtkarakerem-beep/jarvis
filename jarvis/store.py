@@ -51,6 +51,7 @@ DEFAULTS = {
     "izle_hep": False,         # kullanıcı susarken de görüntü yolla (Gemini sınırını hızlı doldurur)
     "acma_sozleri": [],        # ses tanıtmada duyulan yazılışlar; ses kaydı değil
     "bekci": True,              # pil ve bellek sıkışınca haber ver
+    "son_sohbet": 0.0,         # son konuşmanın zamanı; uzun aradan sonra hâli değişir
     "son_selam": "",            # günün ilk açılışında uzun karşılama
     "el_hedef": "bilgisayar",   # el neyi yönetir: bilgisayar (gerçek fare, pencereler) ya da jarvis (kartlar, haberler, hologram)
     "tepki": True,              # el sallama, gülme, dil çıkarmaya kendiliğinden karşılık ver

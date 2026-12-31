@@ -44,7 +44,8 @@ def fetch(on_step=lambda text: None) -> None:
 
 
 class Finder:
-    """Bir karedeki yüzler: [(kutu, sayı özeti)], büyükten küçüğe."""
+    """Bir karedeki yüzler: [(kutu, sayı özeti)], büyükten küçüğe. Örtülü ya da bulanık yüzün özeti None olur; ondan kimlik çıkarılmaz."""
+    CLEAR = .8
 
     def __init__(self):
         import cv2
@@ -52,7 +53,7 @@ class Finder:
         names = list(FILES)
         empty = np.zeros(0, np.uint8)
         self.cv2, self.size = cv2, (0, 0)
-        self.detect = cv2.FaceDetectorYN.create("onnx", read(names[0]), empty, (320, 320), .8, .3, 20)
+        self.detect = cv2.FaceDetectorYN.create("onnx", read(names[0]), empty, (320, 320), .5, .3, 20)
         self.know = cv2.FaceRecognizerSF.create("onnx", read(names[1]), empty)
 
     def __call__(self, frame):
@@ -66,8 +67,12 @@ class Finder:
         for row in sorted([] if rows is None else rows, key=lambda r: -r[2] * r[3]):
             if row[2] < w * .09:               # çok uzaktaki yüzden karar verilmez
                 continue
+            box = row[0] / w, row[1] / h, row[2] / w, row[3] / h
+            if row[14] < self.CLEAR:
+                out.append((box, None))
+                continue
             mark = self.know.feature(self.know.alignCrop(image, row)).flatten().astype(float)
-            out.append(((row[0] / w, row[1] / h, row[2] / w, row[3] / h), mark / np.linalg.norm(mark)))
+            out.append((box, mark / np.linalg.norm(mark)))
         return out
 
 
@@ -75,32 +80,62 @@ def alike(mark, person) -> float:
     return max((float(np.dot(mark, np.asarray(m))) for m in person["izler"]), default=0.0)
 
 
+def near(a, b) -> bool:
+    """İki kutu aynı yüzün art arda iki yeri olabilir mi?"""
+    far = max(abs(a[0] + a[2] / 2 - b[0] - b[2] / 2) / b[2], abs(a[1] + a[3] / 2 - b[1] - b[3] / 2) / b[3])
+    return far < .8 and .5 < a[2] / b[2] < 2
+
+
 class Judge:
-    """Kim var? Tek kareye güvenmez: kilitlemek için yabancı 2 saniye, açmak için tanıdık yüz art arda 2 bakış görünmeli."""
+    """Kim var? Tek kareye güvenmez: kilitlemek için yabancı 2 saniye, açmak için tanıdık yüz art arda 2 bakış görünmeli.
+
+    Sahibi bir kez tanınınca yüzünün yeri izlenir. El, bardak ya da telefon yüzü örtünce sayı özeti bozulur; iz kopmadıysa
+    o yüz yine sahibinindir. İzi kopmayan ama açıkça başkasına benzeyen yüz de sonunda kilitler: yer değiştirme fark edilsin."""
     STRANGER, NEED = 2.0, 4
-    AWAY = 8.0        # yüz bu kadar görünmezse sahibi gitmiştir
+    HELD = 20.0       # izlenen yüz bu kadar süre açıkça başkasıysa kilitlenir
+    BREAK = 4.0       # yüz bu kadar görünmezse iz kopar
+    AWAY = 12.0       # yüz bu kadar görünmezse sahibi gitmiştir
+    QUIET, HOLD = 6.0, 60.0      # yüz görünmese de yerinde kıpırtı varken beklenir, en çok HOLD kadar
 
     def __init__(self):
         self.locked, self._since, self._count, self._known, self._told = False, None, 0, 0, -999.0
         self._met, self._gone, self._at = False, None, -999.0     # sahibi görüldü mü, ne zamandır kimse yok, son bakış
+        self.spot, self._spotted, self._stir = None, -999.0, -999.0      # izlenen yüzün yeri, son görüldüğü ve son kıpırdadığı an
 
-    def __call__(self, faces, people, now, away=False) -> str:
-        """"kilitle", "ac", "misafir" ya da "" döner. faces: [(kutu, iz)]"""
-        best = [max((alike(mark, p) for p in people), default=0.0) for _, mark in faces]
-        known, stranger = any(b >= SAME for b in best), any(b < OTHER for b in best)
+    def _follow(self, faces, best, now) -> bool:
+        """Tanınmış yüzü izler; tanınmasa da aynı yerde süren yüz için doğru döner."""
+        alive = self.spot is not None and now - self._spotted <= self.BREAK
+        sure = [box for (box, _), b in zip(faces, best) if b is not None and b >= SAME]
+        if sure:
+            if self._known >= 2 or alive:
+                self.spot, self._spotted = sure[0], now
+            return False
+        same = next((box for box, _ in faces if alive and near(box, self.spot)), None)
+        if same is None:
+            return False
+        self.spot, self._spotted = same, now
+        return True
+
+    def __call__(self, faces, people, now, away=False, stir=False) -> str:
+        """"kilitle", "ac", "misafir" ya da "" döner. faces: [(kutu, iz)]; iz None ise yüz var ama seçilmiyor. stir: yüzün son yerinde kıpırtı var"""
+        best = [None if mark is None else max((alike(mark, p) for p in people), default=0.0) for _, mark in faces]
+        clear = [b for b in best if b is not None]
+        known, stranger = any(b >= SAME for b in clear), any(b < OTHER for b in clear)
         self._known = self._known + 1 if known else 0
-        self._gone = None if faces else now if self._gone is None or now - self._at > 4 else self._gone    # kamera durduysa süre baştan
+        held = self._follow(faces, best, now)
+        self._stir = now if stir else self._stir
+        self._gone = None if clear or held else now if self._gone is None or now - self._at > 4 else self._gone    # kamera durduysa süre baştan
         self._at, self._met = now, self._met or self._known >= 2
         if self.locked:
             if self._known >= 2:
                 self.locked, self._since, self._count = False, None, 0
                 return "ac"
             return ""
-        if away and people and self._met and self._gone is not None and now - self._gone >= self.AWAY:
-            self.locked = True
-            return "kilitle"
+        if away and people and self._met and self._gone is not None and now - self._gone >= self.AWAY and (
+                now - self._stir >= self.QUIET or now - self._gone >= self.HOLD):
+            return self._lock()
         if not people or known or not stranger:
-            if known or not faces:
+            if known or held or not faces:
                 self._since, self._count = None, 0
             if known and stranger and now - self._told > 300:
                 self._told = now
@@ -108,10 +143,39 @@ class Judge:
             return ""
         self._since = self._since if self._since is not None else now
         self._count += 1
-        if self._count >= self.NEED and now - self._since >= self.STRANGER:
-            self.locked = True
-            return "kilitle"
+        if self._count >= self.NEED and now - self._since >= (self.HELD if held else self.STRANGER):
+            return self._lock()
         return ""
+
+    def _lock(self) -> str:
+        self.locked, self.spot = True, None
+        return "kilitle"
+
+
+class Stir:
+    """Yüzün son görüldüğü yerde biri kıpırdıyor mu? Boş koltuk kıpırdamaz; ışığın değişmesi sayılmaz."""
+
+    def __init__(self):
+        self._old, self._at, self._box = None, -999.0, None
+
+    def __call__(self, frame, box, now) -> bool:
+        if box is None:
+            self._old = None
+            return False
+        h, w = frame.shape[:2]
+        x, y, bw, bh = box
+        cut = frame[int(max(0, y - .5 * bh) * h):int(min(1, y + 3 * bh) * h), int(max(0, x - bw) * w):int(min(1, x + 2 * bw) * w)]
+        if min(cut.shape[:2]) < 32:
+            return False
+        import cv2
+        small = cv2.resize(cut, (32, 32), interpolation=cv2.INTER_AREA).mean(2)
+        old, same = self._old, self._box == box
+        if old is None or not same or now - self._at >= 1.5:       # yavaş hareket de görünsün diye biraz eskiyle karşılaştırılır
+            self._old, self._at, self._box = small, now, box
+        if old is None or not same:
+            return False
+        change = small - old
+        return float((np.abs(change - np.median(change)) > 6).mean()) >= .03
 
 
 class FaceWatch:
@@ -121,7 +185,7 @@ class FaceWatch:
         """wanted() -> (takip, kilit); on_change: "kilitle", "ac", "misafir"; on_place: yüzün yeri, -1..1"""
         self.vault, self.get_frame, self.wanted, self.on_change, self.on_place, self.finder = vault, get_frame, wanted, on_change, on_place, finder
         self.judge, self.seen, self._find, self._thread, self._stop = Judge(), [], None, None, threading.Event()
-        self._busy = threading.Lock()
+        self._busy, self._stir = threading.Lock(), Stir()
         self.away = lambda: False       # yüz kaybolunca da kilitlensin mi
 
     @property
@@ -149,18 +213,19 @@ class FaceWatch:
                 if frame is None:
                     self.seen = []
                     continue
-                self.step(self.look(frame), guard, time.monotonic())
+                now = time.monotonic()
+                self.step(self.look(frame), guard, now, guard and self._stir(frame, self.judge.spot, now))
             except Exception as e:
                 print("Yüze bakılamadı:", type(e).__name__, str(e)[:120])
                 self._stop.wait(5)
 
-    def step(self, faces, guard, now):
+    def step(self, faces, guard, now, stir=False):
         self.seen = faces
         if faces:
             x, y, w, h = faces[0][0]
             self.on_place(2 * (x + w / 2) - 1, 2 * (y + h / 2) - 1)
         if guard or self.judge.locked:
-            what = self.judge(faces, self.people, now, self.away())
+            what = self.judge(faces, self.people, now, self.away(), stir)
             if what:
                 self.on_change(what)
 
@@ -168,7 +233,7 @@ class FaceWatch:
         """Yüzü tanır: her karede tek yüz olmalı ve hepsi aynı kişi çıkmalı. Sorunu söz olarak döndürür, olmuşsa boş."""
         marks = []
         for frame in frames:
-            faces = self.look(frame)
+            faces = [f for f in self.look(frame) if f[1] is not None]
             if len(faces) != 1:
                 return "Kamerada yalnız bir yüz görünsün." if faces else "Yüzünü göremedim. Işığı aç, kameraya bak."
             marks.append(faces[0][1])
@@ -185,9 +250,10 @@ class FaceWatch:
         owner = next((p for p in people if p.get("sahip")), None)
         if owner is None:
             return "Önce kendi yüzünü tanıt."
-        if not any(alike(m, owner) >= SAME for _, m in self.seen):
+        marks = [m for _, m in self.seen if m is not None]
+        if not any(alike(m, owner) >= SAME for m in marks):
             return "Bunun için senin yüzünü de görmem gerekiyor. İkiniz birlikte kameraya bakın."
-        guests = [m for _, m in self.seen if max(alike(m, p) for p in people) < SAME]
+        guests = [m for m in marks if max(alike(m, p) for p in people) < SAME]
         if len(guests) != 1:
             return "Yanında tanımadığım tek bir kişi olsun." if guests else "Yanında tanımadığım kimse görünmüyor."
         number = sum(not p.get("sahip") for p in people) + 1

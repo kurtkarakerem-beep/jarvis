@@ -254,7 +254,7 @@ class PermissionDialog(QDialog):
             ("tepki", "El sallamama ve gülmeme karşılık ver", "Kamera açıkken çalışır, görüntü bilgisayardan çıkmaz."),
             ("yuz_takip", "Yüzümü takip et", "Kamera arka planda açık kalır. Görüntü bilgisayardan çıkmaz."),
             ("yuz_kilit", "Başka bir yüz görünce kilitle", "Önce yüzünü tanıtırsın. İyi bir fotoğraf düz kamerayı kandırabilir; Windows şifrenin yerine geçmez."),
-            ("yuz_yok", "Yüzüm kaybolunca da kilitle", "Kameradan 8 saniye çıkarsan kilitler, dönünce kendiliğinden açar."),
+            ("yuz_yok", "Yüzüm kaybolunca da kilitle", "Kameradan 12 saniye çıkarsan kilitler, dönünce kendiliğinden açar."),
             ("telefon_acik", "Telefonumdan bağlanayım", "Yalnızca aynı Wi-Fi'daki, kodu okutan telefon."),
             ("uyandirma", "“Jarvis uyan” deyince kapalıyken de açıl", "Windows açılınca küçük bir dinleyici başlar. Mikrofon simgesi görünür, ses bilgisayardan çıkmaz."),
             ("sormadan", "Sormadan yap", "İstediğin işi hemen yapar. Silme gibi geri dönüşü olmayan işlerde yine sorar."))
