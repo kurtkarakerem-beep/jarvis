@@ -76,10 +76,14 @@ def _shows(hwnd) -> bool:
 
 def secret_open(screen) -> bool:
     for hwnd, title, process in tools.windows():
-        if SECRET.search(fold(f"{title} {process}")) and not win32gui.IsIconic(hwnd):
-            l, t, r, b = win32gui.GetWindowRect(hwnd)
-            x0, y0, x1, y1 = screen.rect
-            if l < x1 and r > x0 and t < y1 and b > y0 and _shows(hwnd):
+        try:
+            if SECRET.search(fold(f"{title} {process}")) and not win32gui.IsIconic(hwnd):
+                l, t, r, b = win32gui.GetWindowRect(hwnd)
+                x0, y0, x1, y1 = screen.rect
+                if l < x1 and r > x0 and t < y1 and b > y0 and _shows(hwnd):
+                    return True
+        except win32gui.error:
+            if win32gui.IsWindow(hwnd):      # kapanmadıysa bilemeyiz: gizli say
                 return True
     return False
 
@@ -110,6 +114,14 @@ class Eyes:
             if self.screen_on():
                 images.append(("ekran", self._screen()))
             return [jpeg(image) for name, image in images if self._is_new(name, image)]
+
+    def bare(self) -> Image.Image | None:
+        """Birlikte izleme için ekran; özel pencere açıksa None."""
+        top = windows.top_window()
+        screen = windows.screen_of(top) if top else windows.screens()[0]
+        if secret_open(screen) or not cloak(True):
+            return None
+        return shrink(tools.screenshot_image(screen.rect), 960)
 
     def _screen(self) -> Image.Image:
         top = windows.top_window()

@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import base64
 import html
+import os
 import re
 import threading
 import time
+from pathlib import Path
 
 import psutil
 from PyQt6.QtCore import QBuffer, QPoint, QRect, Qt, QTimer, pyqtSignal
@@ -71,6 +73,7 @@ LIVE_ASK = ("Canlı konuşmada mikrofonun açık kaldığı sürece duyduğu her
             "Evet dersen sen konuşurken ekranın da Gemini'ye gösterilir (üstteki “Ekranı izle” ile kapatılır; şifre ve banka pencereleri gönderilmez) ve bütün cevaplar aynı doğal Gemini sesiyle okunur; okunan metin de Google'a gider.")
 MODELS = [("Gemini 3.5 Flash-Lite (hızlı, önerilen)", "gemini-3.5-flash-lite"), ("Gemini 3.8 Flash", "gemini-3.8-flash"),
           ("Gemini Helium (ücretsizde günde 20 istek)", "gemini-helium")]
+APK = Path(__file__).with_name("telefon.apk")      # telefona kurulacak uygulama
 PHOTOS = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif")
 
 
@@ -462,7 +465,7 @@ class PhoneDialog(QDialog):
         box.setContentsMargins(24, 22, 24, 22)
         box.setSpacing(12)
         for w in (label("Telefonu bağla", "title"),
-                  label("Telefonun bu bilgisayarla aynı Wi-Fi'da olsun. Kamerasıyla kodu okut, açılan sayfada Jarvis'le konuş, ödevini çözdür, fareyi yönet.",
+                  label("Telefonun bu bilgisayarla aynı Wi-Fi'da ya da Bluetooth ağında olsun. Kamerasıyla kodu okut, açılan sayfada Jarvis'le konuş, ödevini çözdür, fareyi yönet.",
                         "dim", True), self.code, self.address, self.status,
                   label("Windows izin sorarsa yalnızca “Özel ağlar”ı seçip izin ver. Bu kodu kimseye gösterme: gören kişi bilgisayarını "
                         "yönetebilir. Bağlantı şifresizdir, yalnızca kendi ev ağında kullan.", "dim", True)):
@@ -526,7 +529,7 @@ class WirelessDialog(QDialog):
     def __init__(self, parent, core):
         super().__init__(parent)
         self.core, self.turn = core, 0
-        self.setWindowTitle("Telefonu kablosuz bağla")
+        self.setWindowTitle("Telefonu Wi-Fi ile bağla")
         self.setFixedWidth(470)
         self.code, self.status = label(""), label("", "state", True)
         for w in (self.code, self.status):
@@ -537,7 +540,7 @@ class WirelessDialog(QDialog):
         box = QVBoxLayout(self)
         box.setContentsMargins(24, 22, 24, 22)
         box.setSpacing(12)
-        for w in (label("Telefonu kablosuz bağla", "title"),
+        for w in (label("Telefonu Wi-Fi ile bağla", "title"),
                   label("Android 11 ve üstü, bilgisayarla aynı Wi-Fi'da. Telefonda: Ayarlar > Geliştirici seçenekleri > Kablosuz hata ayıklama'yı aç > “Cihazı QR koduyla eşle” > bu kodu okut. "
                         "Kamera uygulamasıyla değil, oradaki okuyucuyla.", "dim", True), self.code, self.status, self.follow,
                   label("Eşlenen bilgisayar telefonunu görebilir ve kullanabilir; yalnız kendi ev ağında aç, bu kodu kimseye gösterme. Mesajların bu bilgisayarda okunur; "
@@ -590,6 +593,188 @@ class WirelessDialog(QDialog):
         self.core.settings.update(kablosuz_ad="")
         threading.Thread(target=self.core.droid.unpair, daemon=True, name="kablosuz-kapat").start()
         self.accept()
+
+
+class AppDialog(QDialog):
+    """Jarvis'in telefon uygulamasını tarayıcı olmadan, kabloyla kurar."""
+    done_ = pyqtSignal(str)
+
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core, self.busy, self.last = core, False, ""
+        self.setWindowTitle("Jarvis'i telefonuna kur")
+        self.setFixedWidth(520)
+        self.status = label("", "state", True)
+        self.go, self.key = button("Telefona indir ve kur", self.put, "primary"), button("Gemini anahtarımı da aktar", self.hand)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(10)
+        for w in (label("Jarvis'i telefonuna kur", "title"),
+                  label("1. Telefonda Ayarlar > Telefon hakkında > “Yapı numarası”na 7 kez dokun. Sonra Geliştirici seçenekleri > “USB hata ayıklama”yı aç.", "", True),
+                  label("2. Telefonu kabloyla tak, ekranında çıkan soruya izin ver.", "", True),
+                  label("3. Aşağıdaki düğmeye bas. Uygulama doğrudan telefonuna kurulur, tarayıcı açılmaz.", "", True)):
+            box.addWidget(w)
+        row = QHBoxLayout()
+        row.addWidget(self.go)
+        row.addWidget(self.key)
+        row.addStretch()
+        box.addLayout(row)
+        box.addWidget(self.status)
+        box.addWidget(label("Uygulama telefonda kendi başına çalışır, bilgisayar açık olmasa da olur. Kendi ücretsiz Gemini anahtarını kullanır; anahtar telefonda şifreli saklanır. "
+                            "Aktarma düğmesine basarsan bilgisayardaki anahtarın kabloyla telefonuna geçer.", "dim", True))
+        ok = button("Tamam", self.accept)
+        ok.setDefault(True)
+        box.addWidget(ok, alignment=Qt.AlignmentFlag.AlignRight)
+        self.done_.connect(self._done)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(1000)
+        self.refresh()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.refresh()
+
+    def refresh(self):
+        d = self.core.droid
+        if not self.busy:
+            self.status.setText(self.last or ("Önce scrcpy gerekiyor: github.com/Genymobile/scrcpy sayfasından Windows sürümünü indir, klasörü masaüstüne çıkar." if not d.folder else
+                                              "Telefonun hazır." if d.state == "device" else "Telefonunda çıkan USB izin sorusuna izin ver." if d.state == "unauthorized" else "Telefonu takmanı bekliyorum."))
+        self.setMinimumHeight(self.layout().totalHeightForWidth(self.width()))
+
+    def _run(self, words, job):
+        if self.busy:
+            return
+        self.busy, self.last = True, ""
+        self.go.setEnabled(False)
+        self.key.setEnabled(False)
+        self.status.setText(words)
+
+        def work():
+            try:
+                said = job()
+            except tools.ToolError as e:
+                said = str(e)
+            except Exception as e:
+                said = f"Olmadı: {type(e).__name__}"
+            self.done_.emit(said)
+        threading.Thread(target=work, daemon=True, name="uygulama-kur").start()
+
+    def put(self):
+        self._run("Kuruyorum, telefonun ekranında soru çıkarsa onayla…", lambda: self.core.droid.install(APK))
+
+    def hand(self):
+        self._run("Anahtarı aktarıyorum…", lambda: self.core.droid.hand_key(self.core.vault.get("gemini_key")))
+
+    def _done(self, said):
+        self.busy, self.last = False, said
+        self.go.setEnabled(True)
+        self.key.setEnabled(True)
+        self.refresh()
+
+
+class BlueDialog(QDialog):
+    """Telefonu Bluetooth ağı üzerinden bağlar; Wi-Fi gerekmez."""
+    done_ = pyqtSignal(str, str)         # hazırlanan telefonun seri numarası, sorun
+
+    def __init__(self, parent, core):
+        super().__init__(parent)
+        self.core, self.busy, self.wrong = core, False, ""
+        self.setWindowTitle("Telefonu Bluetooth'la bağla")
+        self.setFixedWidth(520)
+        self.status = label("", "state", True)
+        self.go = button("Hazırla", self.ready, "primary")
+        self.follow = QCheckBox("Yeni mesaj gelince kimden geldiğini söyle")
+        self.follow.setChecked(core.settings["mesaj_haber"])
+        self.follow.toggled.connect(lambda on: core.settings.update(mesaj_haber=on))
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 22, 24, 22)
+        box.setSpacing(10)
+        box.addWidget(label("Telefonu Bluetooth'la bağla", "title"))
+        box.addWidget(label("1. Android telefonu bir kez kabloyla tak (USB hata ayıklama açık), Hazırla'ya bas, kabloyu çıkar. Telefon yeniden başlarsa bunu yinele.", "", True))
+        box.addWidget(self.go, alignment=Qt.AlignmentFlag.AlignLeft)
+        box.addWidget(label("2. Telefonu bu bilgisayarla Bluetooth'tan eşle. Telefonda Ayarlar > Ağ > Hotspot ve internet paylaşımı > “Bluetooth ile internet paylaşımı”nı aç.", "", True))
+        box.addWidget(button("Bluetooth ayarlarını aç", lambda: os.startfile("ms-settings:bluetooth")), alignment=Qt.AlignmentFlag.AlignLeft)
+        box.addWidget(label("3. O ayarlarda telefonunun yanındaki üç noktaya bas, “Kişisel Alan Ağı'na (PAN) katıl”ı seç, telefon üzerinden bağlan.", "", True))
+        box.addWidget(self.status)
+        box.addWidget(self.follow)
+        box.addWidget(label("Bluetooth yavaştır: mesajlar ve komutlar rahat çalışır, ekran görüntüsü bulanık ve gecikmeli gelir. Bilgisayar başka ağa bağlı değilse internete telefonunun kotasından girer. "
+                            "Hazırla, telefonda bir hata ayıklama kapısı açar; kapı telefon yeniden başlayana ya da burada kapatana kadar açık kalır, izin vermediğin bilgisayar giremez.", "dim", True))
+        row = QHBoxLayout()
+        row.addWidget(button("Kapat ve unut", self.off))
+        row.addWidget(button("Wi-Fi ile bağla", self.wifi))
+        row.addStretch()
+        ok = button("Tamam", self.accept, "primary")
+        ok.setDefault(True)
+        row.addWidget(ok)
+        box.addLayout(row)
+        self.done_.connect(self._done)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(1000)
+        self.refresh()
+
+    def refresh(self):
+        d = self.core.droid
+        if self.busy:
+            return
+        if not d.folder:
+            text = "Önce scrcpy gerekiyor: github.com/Genymobile/scrcpy sayfasından Windows sürümünü indir, klasörü masaüstüne çıkar."
+        elif self.wrong:
+            text = self.wrong
+        elif not self.core.settings["bluetooth_seri"]:
+            text = "Kablolu telefon görünüyor, Hazırla'ya basabilirsin." if d.state == "device" else "Telefonu kabloyla takmanı bekliyorum."
+        elif d.state == "device" and d.blue:
+            text = "Telefonun Bluetooth'la bağlı."
+        elif d.state == "device":
+            text = "Hazır. Kabloyu çıkarabilirsin." if not d.wireless else "Hazır. Şu an Wi-Fi ile bağlı."
+        else:
+            text = d.hint()
+        self.status.setText(text)
+        self.setMinimumHeight(self.layout().totalHeightForWidth(self.width()))      # uzun açıklama kesilmesin
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.refresh()
+
+    def ready(self):
+        if self.busy:
+            return
+        self.busy, self.wrong = True, ""
+        self.go.setEnabled(False)
+        self.status.setText("Telefonu hazırlıyorum…")
+
+        def work():
+            try:
+                found, wrong = self.core.droid.ready_blue(), ""
+            except tools.ToolError as e:
+                found, wrong = "", str(e)
+            except Exception as e:
+                found, wrong = "", f"Hazırlayamadım: {type(e).__name__}"
+            self.done_.emit(found, wrong)
+        threading.Thread(target=work, daemon=True, name="bluetooth-hazirla").start()
+
+    def _done(self, number, wrong):
+        self.busy, self.wrong = False, wrong
+        self.go.setEnabled(True)
+        if number:
+            self.core.settings.update(bluetooth_seri=number)
+            self.core.droid.start()
+        self.refresh()
+
+    def off(self):
+        def work():
+            shut = self.core.droid.drop_blue()
+            known = self.core.settings["bluetooth_seri"]
+            self.core.settings.update(bluetooth_seri="")
+            if known:
+                self.core.said.emit("bilgi", "Bluetooth bağlantısını kapattım." + ("" if shut else " Telefona ulaşamadım; açtığım kapı telefonu yeniden başlatınca kapanır."))
+        threading.Thread(target=work, daemon=True, name="bluetooth-kapat").start()
+        self.accept()
+
+    def wifi(self):
+        self.accept()
+        QTimer.singleShot(0, self.parent().open_wireless)
 
 
 class MailDialog(QDialog):
@@ -898,6 +1083,9 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)
         self.input.setAcceptDrops(False)     # dosya, yazı kutusuna değil pencereye düşsün
         self.input.installEventFilter(self)
+        self.app_button = button("Telefona kur", self.open_app, "send")
+        self.app_button.setToolTip("Jarvis'in telefon uygulamasını kabloyla telefonuna kurar.")
+        self.app_button.setParent(self.hud)
         self.send_button = button("Gönder", self.send, "send")
         self.send_button.setParent(self.hud)
         self.more = QMenu(self)
@@ -905,7 +1093,7 @@ class MainWindow(QMainWindow):
         self.mode_menu.aboutToShow.connect(self._fill_modes)
         self.card_menu = self.more.addMenu("Kartlar")
         self.card_menu.aboutToShow.connect(self._fill_cards)
-        for row in (("Dispatch", self.open_dispatch), ("Telefonu kablosuz bağla", self.open_wireless), ("E-posta bağla", self.open_mail), None, ("Etrafı tara", lambda: self.core.submit("etrafı tara")), ("Hologram", lambda: self.show_holo(self.holo.isHidden())), ("Fotoğraf çek", lambda: self.core.submit("fotoğraf çek")),
+        for row in (("Dispatch", self.open_dispatch), ("Jarvis'i telefona kur", self.open_app), ("Birlikte izle, bırak", lambda: self.core.reply(self.core.watch_together(not self.core.together.on))), ("Telefonu Bluetooth'la bağla", self.open_blue), ("E-posta bağla", self.open_mail), None, ("Etrafı tara", lambda: self.core.submit("etrafı tara")), ("Hologram", lambda: self.show_holo(self.holo.isHidden())), ("Fotoğraf çek", lambda: self.core.submit("fotoğraf çek")),
                             ("Görsel oluştur", self.open_draw), ("Dünya kameraları", self.open_cameras), None, ("Sustur\tF5", self.core.stop_all), ("Fotoğraf gönder", self.pick_photo),
                             ("Kendine özellik ekle", self.open_skills), ("Fizik deneyi", lambda: self.core.submit("eğik atış deneyi")), ("Sağlık raporu", lambda: self.core.submit("sağlık raporu")),
                             ("Çalışma ekranı", lambda: self.work_on(1, self.desks[1].isHidden())), ("Sade ekran, komuta masası", lambda: self.set_plain(not self.hud.plain)), ("Nöbet tut, bitir", lambda: self.core.submit("nöbeti bitir" if self.core.motion else "nöbet tut")), ("Ders yardımcısı aç, kapat", lambda: self.core.submit("ders yardımcısını " + ("kapat" if self.core.tutoring else "aç"))),
@@ -971,7 +1159,8 @@ class MainWindow(QMainWindow):
             item.setVisible(docked)
             item.setGeometry((w - each * len(self.dock)) // 2 + n * each, h - 14 - DockItem.H, each, DockItem.H)
         left, line = (w - bar) // 2, self.hud.line
-        self.input.setGeometry(left, line, bar - 210, 46)
+        self.input.setGeometry(left, line, bar - 344, 46)
+        self.app_button.setGeometry(left + bar - 336, line, 128, 46)
         self.photo_button.setGeometry(left + bar - 202, line, 98, 46)
         self.send_button.setGeometry(left + bar - 96, line, 96, 46)
         words = max(200, min(bar, sw - 12))
@@ -1264,6 +1453,12 @@ class MainWindow(QMainWindow):
     def open_phone(self):
         PhoneDialog(self, self.core).exec()
         self.top["phone"].set("Telefon", self.core.phone.running)
+
+    def open_app(self):
+        AppDialog(self, self.core).exec()
+
+    def open_blue(self):
+        BlueDialog(self, self.core).exec()
 
     def open_wireless(self):
         WirelessDialog(self, self.core).exec()
@@ -1962,8 +2157,8 @@ class MainWindow(QMainWindow):
             self.full_screen()
         elif action == "telefon":
             QTimer.singleShot(0, self.open_phone)
-        elif action in ("kablosuz", "eposta", "dispatch"):
-            QTimer.singleShot(0, {"kablosuz": self.open_wireless, "eposta": self.open_mail, "dispatch": self.open_dispatch}[action])
+        elif action in ("uygulama", "mavi", "kablosuz", "eposta", "dispatch"):
+            QTimer.singleShot(0, {"uygulama": self.open_app, "mavi": self.open_blue, "kablosuz": self.open_wireless, "eposta": self.open_mail, "dispatch": self.open_dispatch}[action])
         elif action == "odak_haber":
             self.show_card("haber").highlight()
             self.refresh_info()

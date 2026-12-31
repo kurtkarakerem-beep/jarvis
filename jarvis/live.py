@@ -331,7 +331,7 @@ class LiveVoice:
         gate = Gate(self.echo, pack=lambda x: (np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
         source = asyncio.create_task(self.mic_source(blocks.put_nowait))
         self._answer_at, talked = time.monotonic(), 0.0
-        lost, self._resend = self._resend, []
+        lost, self._resend, getter = self._resend, [], None
         try:
             for block in lost:
                 await session.send_realtime_input(audio=types.Blob(data=block, mime_type=f"audio/pcm;rate={RATE_IN}"))
@@ -382,6 +382,8 @@ class LiveVoice:
                 await session.send_realtime_input(audio=types.Blob(data=block, mime_type=f"audio/pcm;rate={RATE_IN}"))
         finally:
             source.cancel()
+            if getter:
+                getter.cancel()
 
     def is_own(self, heard: str, began: float) -> bool:
         """Duyulan söz Jarvis'in kendi sesi mi: o konuşurken başlamış ve sözcüklerin çoğu az önce söyledikleri."""

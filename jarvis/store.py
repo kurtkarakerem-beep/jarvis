@@ -64,6 +64,7 @@ DEFAULTS = {
     "yuz_kilit": False,         # yabancı yüz görünce kilitle
     "yuz_yok": True,            # yüz kilidi açıkken, sahibi kameradan çıkınca da kilitle
     "izin_soruldu": False,      # ilk açılıştaki izin ekranı
+    "bluetooth_seri": "",       # Bluetooth'la bağlanmaya hazırlanan telefonun seri numarası; boşsa kapalı
     "kablosuz_ad": "",          # kablosuz bağlanan telefonun adb adı; boşsa kablosuz kapalı
     "mesaj_haber": False,       # yeni mesaj gelince kimden geldiğini söyle
     "sade": True,               # sade ana ekran; False: iki yan ekranlı komuta masası

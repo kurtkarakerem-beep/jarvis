@@ -137,6 +137,31 @@ def hotkey(combo: str) -> str:
     return f"{combo} tuşuna bastım."
 
 
+ORDER = r"yaz(?:ar m[ıi]s[ıi]n|abilir misin|sana|[ıi]ver|[ıi]n)?"
+WRITE_FIRST = re.compile(rf"^(?:(?:hey )?(?:jarvis|friday|ultron)[ ,]+)?(?:(?:şunu|sunu|bunu|buraya|oraya|ekrana|mesaja) )*{ORDER}\b\s*(?P<mark>[:,])?\s*", re.I)
+WRITE_LAST = re.compile(rf"[\s,.;:]+(?P<said>diye )?{ORDER}[\s.!?]*$", re.I)
+
+
+def dictated(text: str, spoken: str = "") -> str:
+    """Yazılacak metinden komut sözünü ayırır: "yaz: geliyorum" ve "geliyorum yaz" -> "geliyorum".
+
+    spoken: kullanıcının sözünün tamamı. Komut sözü yalnız metin, sözün başını ya da sonunu olduğu gibi taşıyorsa atılır; "çok sıcak bir yaz" bozulmaz."""
+    bare = lambda x: " ".join(re.findall(r"\w+", fold(x)))
+    whole, out = bare(spoken), text.strip()
+    first = WRITE_FIRST.match(out)
+    if first and (first["mark"] or whole.startswith(bare(out)) and not SUMMER.match(fold(out))):
+        out = out[first.end():]
+    last = WRITE_LAST.search(out)
+    if last and (last["said"] or whole and whole.endswith(bare(out)) and not re.search(r"\b(?:bir|bu|her|gecen|gelecek|onumuzdeki|butun|tum)$", fold(out[:last.start()]))):
+        out = out[:last.start()]
+    if fold(out).strip(" .!?") in ("yaz", "diye yaz", "sunu yaz", "bunu yaz"):
+        return ""
+    return out.strip()
+
+
+SUMMER = re.compile(r"yaz (?:mevsimi|tatili|ayi|aylari|okulu|saati|gunu|gunleri|gelince|geldi|bitti|sicagi|kis|basinda|sonunda|boyunca)")
+
+
 def type_text(text: str) -> str:
     leave_self()
     raw = text.replace("\r\n", "\n").encode("utf-16-le")

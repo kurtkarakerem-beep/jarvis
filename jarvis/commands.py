@@ -63,7 +63,7 @@ class CommandRouter:
         self.settings, self.timers, self.confirm, self.ui = settings, timers, confirm, ui_action
         self.place, self.new_skill, self.agenda = place, new_skill, agenda
         self.modes = None   # Core doldurur
-        self.messages = self.follow = self.verify = self.books = self.shape = self.export = self.job = self.stop_jobs = self.alarm = self.simulate = self.scan = self.sentry = self.emergency = self.word_model = self.archive = self.from_photo = self.photo = self.persona = self.war = self.waking = self.meeting = self.world = self.tutor = self.hold = self.see_always = self.ideas = self.process = self.play = self.sketch = self.draw = self.end_meeting = self.note = self.desk = self.phone_resume = self.phone_use = self.phone_screen = self.take = self.tasks = self.let_go = self.face = self.guest = self.forget_faces = self.face_model = self.own_volume = self.air = self.update = lambda *a, **k: None   # Core doldurur
+        self.together = self.messages = self.follow = self.verify = self.books = self.shape = self.export = self.job = self.stop_jobs = self.alarm = self.simulate = self.scan = self.sentry = self.emergency = self.word_model = self.archive = self.from_photo = self.photo = self.persona = self.war = self.waking = self.meeting = self.world = self.tutor = self.hold = self.see_always = self.ideas = self.process = self.play = self.sketch = self.draw = self.end_meeting = self.note = self.desk = self.phone_resume = self.phone_use = self.phone_screen = self.take = self.tasks = self.let_go = self.face = self.guest = self.forget_faces = self.face_model = self.own_volume = self.air = self.update = lambda *a, **k: None   # Core doldurur
         self.games = games.Games()
         self.radar, self.done = None, lambda name, detail, good: None     # Core bağlar
         self.smart = lambda: False      # Gemini hazırsa bulunamayan uygulama adları ona sorulur
@@ -98,7 +98,10 @@ class CommandRouter:
             (r"^(el kontrolunu|el kontrolu) (kapat|durdur)$", lambda m, t: self._ui("el_kapat", "El kontrolünü kapattım.")),
             (r"^(kamerayi|kamera) (ac|baslat|izle)$|^beni (izle|gor)$", lambda m, t: self._ui("kamera_ac", "Kamerayı açıyorum, seni göreceğim.")),
             (r"^(kamerayi|kamera) (kapat|durdur)$|^beni izleme(yi birak)?$", lambda m, t: self._ui("kamera_kapat", "Kamerayı kapattım.")),
-            (r"^ekran(i|imi) (surekli )?(izle|gor|takip et)$|^ekran(i|imi) izlemeye basla$", lambda m, t: self._ui("izle_ac", "Ekranını izliyorum.")),
+            (r"^(?:benimle|birlikte|beraber) (?:(?:video|film|dizi|bunu|sunu|videoyu|filmi|diziyi|ekrani|ekranimi) )?(?:izle|izleyelim|seyret|seyredelim)$|^(?:hadi )?(?:video|film|dizi) (?:izleyelim|seyredelim)$|^ekran(?:i|imi) (?:surekli|hep|durmadan) (?:izle|gor|takip et)$|^(?:birlikte izlemeyi|birlikte izleme|surekli izlemeyi|surekli izleme) (?:ac|baslat)$", lambda m, t: self.together(True)),
+            (r"^(?:birlikte|beraber|surekli) izleme(?:yi)?(?: (?:kapat|birak|durdur))?$|^benimle izleme$", lambda m, t: self.together(False)),
+            (r"^(?:(?:jarvis['’]?i|seni|kendini|uygulamayi|uygulamani|telefon uygulamasini|jarvis uygulamasini) )?telefon(?:uma|a)? (?:kur|yukle|indir)$|^telefon (?:uygulamasini|surumunu) (?:kur|yukle|indir|ac)$|^telefon uygulamasi$", lambda m, t: self._ui("uygulama", "Telefonunu tak, uygulamayı ben kurayım.")),
+            (r"^ekran(i|imi) (izle|gor|takip et)$|^ekran(i|imi) izlemeye basla$", lambda m, t: self._ui("izle_ac", "Ekranını izliyorum.")),
             (r"^ekran(i|imi) izleme(yi birak|yi kapat|yi durdur)?$|^ekranima bakma$", lambda m, t: self._ui("izle_kapat", "Ekranına bakmayı bıraktım.")),
             (r"^(bir )?(foto|fotograf)(imi|i)? cek$", lambda m, t: self.photo()),
             (r"^(sana )?(bir )?(foto|fotograf) (gonder|yukle|ekle|sec|gonderecegim)$", lambda m, t: self._ui("foto_sec", "Fotoğrafını seç.")),
@@ -111,7 +114,8 @@ class CommandRouter:
             (CARD, lambda m, t: self._card(m["k"], m["w"])),
             (r"^tam ekran( yap| ol)?$", lambda m, t: self._ui("tam_ekran", "Tamam.")),
             (r"^telefon(u|umu)? (bagla|bagla(n|ntisini ac))$|^telefon baglantisi( ac)?$", lambda m, t: self._ui("telefon", "Kodu telefonunla okut.")),
-            (r"^telefon(?:u|umu)? kablosuz (?:bagla|baglan|kullan)$|^kablosuz (?:telefon|baglan|telefon bagla)(?: ac)?$|^kablosuz (?:telefon )?(?:baglantisini|baglantiyi) (?:ac|kapat)$", lambda m, t: self._ui("kablosuz", "Kodu telefonundan okut, kabloya gerek kalmasın.")),
+            (r"^telefon(?:u|umu|uma)? (?:kablosuz|bluetooth(?:['’]?(?:la|dan|tan))?(?: ile| uzerinden)?) (?:bagla|baglan|kullan)$|^(?:kablosuz|bluetooth) (?:telefon|baglan|telefon bagla)(?: ac)?$|^(?:kablosuz|bluetooth) (?:telefon )?(?:baglantisini|baglantiyi) (?:ac|kapat)$", lambda m, t: self._ui("mavi", "Bluetooth bağlantısını kuralım.")),
+            (r"^telefon(?:u|umu|uma)? (?:wi-?fi|vayfay)(?:['’]?(?:la|dan|yla|den))?(?: ile| uzerinden)? (?:bagla|baglan|kullan)$", lambda m, t: self._ui("kablosuz", "Kodu telefonundan okut, kabloya gerek kalmasın.")),
             # mesajlar ve e-posta
             (r"^(?:benim )?(?:yeni )?(?P<k>whatsapp|vatsap|sms|instagram|telegram)(?:['’]?(?:ta|da|tan|dan|taki|daki))? (?:yeni )?(?:mesaj(?:lar|larim|larimi|larini|i|im|imi)?(?: (?:oku|kontrol et|goster|soyle|var mi|ne|neler))?|ne var|kim yazmis|kim yazdi)$", lambda m, t: self.messages(m["k"])),
             (r"^(?:benim )?(?:yeni |gelen )?mesaj(?:lar|larim|larimi|im|imi)? (?:oku|kontrol et|goster|soyle|var mi|neler)$|^(?:bana )?(?:kim|kimler) (?:yazmis|mesaj atmis|yazdi|mesaj atti)$", lambda m, t: self.messages("hepsi")),
@@ -296,7 +300,8 @@ class CommandRouter:
             (r"^(?P<q>\S+\.(com|net|org|tr|io|dev|ai)(/\S*)?)\S*( sitesini)? ac$", lambda m, t: T.open_url(self._span(m, t, "q"))),
             (r"^(?P<q>.+?) (dosyasini|dosyayi) (bul|ac)$", lambda m, t: self._file(self._span(m, t, "q"), m[3] == "ac")),
             # yazı ve tuş
-            (r"^(sunu yaz|yaz) ?[:,]? (?P<q>.+)$", lambda m, t: T.type_text(self._span(m, t, "q"))),
+            (r"^(sunu yaz|yaz) ?[:,]? (?!(?:bana )?(?:bir |kisa |guzel |uzun )+\S.*|(?:mevsimi|tatili|ayi|aylari|okulu|saati|gunu|gunleri|gelince|geldi|bitti|sicagi|kis|boyunca)\b)(?P<q>.+)$", lambda m, t: T.type_text(T.dictated(self._span(m, t, "q"), t))),
+            (r"^(?:sunu|bunu|buraya|ekrana|oraya) (?P<q>.+) diye yaz(?:ar misin|sana|iver)?$", lambda m, t: T.type_text(self._span(m, t, "q"))),
             (r"^(?P<q>(ctrl|kontrol|control|alt|win|windows|shift)[+\s][\w+\s]+?|enter|esc|tab|f\d{1,2})( tusuna)? bas$", lambda m, t: T.hotkey(self._span(m, t, "q"))),
             (r"^(kopyala)$", lambda m, t: T.hotkey("ctrl+c")),
             (r"^(yapistir)$", lambda m, t: T.hotkey("ctrl+v")),

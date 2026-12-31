@@ -1,6 +1,6 @@
 """Bilgisayarın o an çaldığı sesi (video, reklam, müzik) dinler ki mikrofona geri dönen kısmı kullanıcının sesi sanılmasın.
 
-Ses saklanmaz, hiçbir yere gönderilmez; yalnızca sekiz bandın düzeyi Echo'ya verilir.
+Ses dosyaya yazılmaz; sekiz bandın düzeyi Echo'ya verilir. Yalnız “birlikte izle” açıkken son bir dakikası bellekte tutulur ve yorum için Gemini'ye gider.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class Loopback:
     """wanted() doğruyken varsayılan hoparlörü izler. Hoparlör ya da ses düzeyi değişince Echo yeniden öğrenir."""
 
     def __init__(self, echo, wanted):
-        self.echo, self.wanted = echo, wanted
+        self.echo, self.wanted, self.tap = echo, wanted, lambda x, rate: None      # tap: birlikte izlerken videonun sesi
 
     def start(self):
         threading.Thread(target=self._run, daemon=True, name="bilgisayar-sesi").start()
@@ -90,6 +90,7 @@ class Loopback:
                     capture.ReleaseBuffer(frames)
                     if have >= rate // 25:
                         self.echo.computer(np.concatenate(chunk), rate)
+                        self.tap(np.concatenate(chunk), rate)
                         chunk, have = [], 0
                 if time.monotonic() - checked > 1:
                     checked, now = time.monotonic(), volume.GetMasterVolumeLevelScalar()

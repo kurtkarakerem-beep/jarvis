@@ -12,7 +12,7 @@ from datetime import timedelta
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 
-from . import about, ambience, ariza, face, control, data, desk, dil, dogrula, droid, gorevler, homework, moods, posta, uretim, guard, hologram, paint, persona, physics, play, scan, sketch, tools, watch, windows, world
+from . import about, ambience, ariza, face, control, data, desk, dil, dogrula, droid, gorevler, homework, izleme, moods, posta, uretim, guard, hologram, paint, persona, physics, play, scan, sketch, tools, watch, windows, world
 from .agenda import Agenda
 from .brain import Brain, BrainError, live_tools, Tool
 from .commands import MIC_OFF, CommandRouter, spoken_digits, HOLD, LET_GO
@@ -163,7 +163,10 @@ class Core(QObject):
         self.listener.echo = self.wake.echo = self.speaker.echo
         self.listener.boost = self.wake.boost = self.live.boost      # öğrenilen ses düzeyi ortak
         self.loopback = Loopback(self.speaker.echo, lambda: not self.closing and self.settings["ses_ayikla"] and (
-            self.live.active or self.listener.active or self.wake.active or self.teaching))
+            self.live.active or self.listener.active or self.wake.active or self.teaching) or not self.closing and self.together.on)
+        self.together = izleme.Together(lambda: self.eyes.bare(), lambda: self._front_title(), lambda ask, schema, images, sounds: self.brain.write_json(
+            ask, schema, images, thinking="low", patience=45, steady=True, sounds=sounds), self.reply, lambda: self.speaker.speaking.is_set() or self.live.speaking)
+        self.loopback.tap, r.together = self.together.hear, self.watch_together
         self.listener.needed = lambda: self.wake.active or self.teaching
         self.live.get_hush = lambda: self.table.active
         self.live.get_voice = lambda: self.voice_of(self.settings["kisilik"])
@@ -172,6 +175,7 @@ class Core(QObject):
                            lambda: {"karakter": self.settings["kisilik"], "ad": self.name})
         self.droid = droid.Droid(self._plugged, lambda: self.reply("Telefonun takıldı. Ekranında çıkan USB hata ayıklama iznini ver, gerisini ben hallederim."), self._unplugged)
         self.droid.near = lambda: self.settings["kablosuz_ad"]
+        self.droid.blue_for = lambda: self.settings["bluetooth_seri"]
         self.phone.tasks, self.phone.on_task = lambda: [] if self.locked else self.board.rows(), self.phone_task
         r.phone_use, r.phone_screen, r.phone_resume = self.phone_use, self.phone_screen, self.phone_resume
         self._phone_wait, self._phone_left, self._phone_past, self._phone_gone = None, None, [], -999.0      # takılınca yapılacak iş; yarım kalan iş; kopma anı
@@ -392,7 +396,29 @@ class Core(QObject):
     @property
     def watching(self) -> bool:
         """Şu an ekran ya da kamera sürekli Gemini'ye gidiyor mu?"""
-        return bool(self.live.active and (self.settings["izle_ekran"] or self.camera_watch))
+        return bool(self.live.active and (self.settings["izle_ekran"] or self.camera_watch) or self.together.on)
+
+    def _front_title(self) -> str:
+        """Kullanıcının izlediği pencerenin adı."""
+        top = windows.top_window()
+        return re.sub(r"^\(\d+\) ", "", next((title for hwnd, title, _ in tools.windows() if hwnd == top), ""))
+
+    def watch_together(self, on: bool) -> str:
+        """Ekranı durmadan izler; video bitince yorumunu söyler."""
+        if not on:
+            was = self.together.on
+            self.together.stop()
+            if not (self.live.active and self.settings["izle_ekran"]):
+                watch.cloak(False)
+            self.said.emit("bilgi", "Birlikte izleme kapandı.")
+            return "Tamam, izlemeyi bıraktım." if was else "Zaten izlemiyordum."
+        if not self.brain.ready:
+            return NO_BRAIN
+        if not self.screen_allowed():
+            return "Ekranını görmeden seninle izleyemem."
+        self.together.start()
+        self.said.emit("bilgi", "Birlikte izliyoruz: ekran ve videonun sesi Gemini'ye gider. Bırakmak için “birlikte izlemeyi kapat” de.")
+        return "Açtım, seninle izliyorum. Bitince ne düşündüğümü söylerim."
 
     def watch_screen(self, on: bool):
         self.settings.update(izle_ekran=on)
@@ -572,7 +598,7 @@ class Core(QObject):
             except ToolError as e:
                 wrong = str(e)
         if not asked:
-            return wrong or ("Mesajlarını telefonundan okurum. “Telefonu kablosuz bağla” de ya da kabloyu tak." if not mail_only else "E-postanı okumam için “e-postamı bağla” de ya da telefonunu bağla.")
+            return wrong or ("Mesajlarını telefonundan okurum. “Telefonu Bluetooth'la bağla” de ya da kabloyu tak." if not mail_only else "E-postanı okumam için “e-postamı bağla” de ya da telefonunu bağla.")
         if mail_only:
             return [n for n in notes if n["tur"] == "posta"]
         return notes if where in ("hepsi", "") else [n for n in notes if tools.fold(n["uygulama"]) in where or where in tools.fold(n["uygulama"])]
@@ -1126,7 +1152,7 @@ class Core(QObject):
         flap = time.monotonic() - self._phone_gone < 120
         try:
             if self.droid.wireless and not wait:        # eve her girişte ekran açılmasın
-                self.said.emit("bilgi", "Telefonun kablosuz bağlandı.")
+                self.said.emit("bilgi", "Telefonun Bluetooth'la bağlandı." if self.droid.blue else "Telefonun kablosuz bağlandı.")
                 return
             self.droid.mirror()
             if wait and time.monotonic() - wait[2] < 300:
@@ -1173,7 +1199,7 @@ class Core(QObject):
         if self.droid.check() != "device" and task:
             self._phone_wait = task, words or self.last_heard or task, time.monotonic()
             return ("Telefonunun ekranında çıkan USB izin sorusuna izin ver, hemen başlarım." if self.droid.state == "unauthorized"
-                    else "Telefonunu ağda göremiyorum. Wi-Fi'ı ve Kablosuz hata ayıklamayı aç, bağlanınca hemen başlarım." if self.droid.near() else "Telefonunu göremiyorum. Kabloyu tak, takınca hemen başlarım.")
+                    else self.droid.hint() + " Bağlanınca hemen başlarım." if self.droid.hint() else "Telefonunu göremiyorum. Kabloyu tak, takınca hemen başlarım.")
         self.droid.need()
         if task and not self.on_phone() and (done := self.droid.quick(task)):
             return done
@@ -1202,7 +1228,7 @@ class Core(QObject):
         except ToolError as e:
             print("Yansıtma:", e)
         finger = droid.Finger(self.droid, think, alive, lambda t: self.said.emit("bilgi", t), allow, self.reply)
-        finger.past, self._phone_past = list(self._phone_past), []
+        finger.past, self._phone_past, finger.words = list(self._phone_past), [], words or ""
         try:
             return finger.work(task)
         finally:
@@ -1882,6 +1908,7 @@ class Core(QObject):
 
     def shutdown(self):
         self.closing = True
+        self.together.stop()
         self.wake.stop()
         self.stop_all()
         self.mic_off()

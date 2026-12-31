@@ -1,4 +1,4 @@
-"""Telefondan kumanda: aynı Wi-Fi'daki telefon QR kodla bağlanır, tarayıcıdan yazar ya da söyler.
+"""Telefondan kumanda: Bluetooth ağındaki ya da aynı Wi-Fi'daki telefon QR kodla bağlanır, tarayıcıdan yazar ya da söyler.
 
 Kapalıyken hiçbir kapı dinlenmez. Açıkken her istek QR kodundaki gizli anahtarı taşımak zorundadır.
 """
@@ -14,6 +14,8 @@ import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from . import mavi
 
 PORT, TRIES = 8765, 10     # kapı doluysa sonrakiler denenir
 PAGE = Path(__file__).with_name("telefon.html")
@@ -80,7 +82,8 @@ class Phone:
 
     @property
     def address(self):
-        return f"http://{local_ip()}:{self.port}/"
+        net = mavi.pan()                    # Bluetooth ağı kuruluysa telefon oradan gelir
+        return f"http://{net[0] if net else local_ip()}:{self.port}/"
 
     @property
     def link(self):

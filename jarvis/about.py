@@ -8,7 +8,7 @@ MAKERS = ("Kerem Kurtkara", "Bora Çarkçı")
 
 ABOUT = (
     ("Geliştiriciler", ((MAKERS[0], "Fikir, yön, istekler ve denemeler."), (MAKERS[1], "Geliştirme ekibi."), ("Claude Code (Anthropic)", "Kodun yazılması."))),
-    ("Sürüm", ((f"Jarvis {VERSION}, {DATE}", "Windows 10 ve 11'de çalışır. Apple çipli Mac'ler için deneme sürümü var. Telefondan, aynı evdeki Wi-Fi üzerinden kullanılır; Android telefon kabloyla da yönetilir."),)),
+    ("Sürüm", ((f"Jarvis {VERSION}, {DATE}", "Windows 10 ve 11'de çalışır. Apple çipli Mac'ler için deneme sürümü var. Android için ayrı uygulaması var. Telefon tarayıcısından aynı Wi-Fi üzerinden de kullanılır; Android telefon kabloyla ya da Bluetooth'la yönetilir."),)),
     ("Neden yaptık", (("Bilgisayarını konuşarak kullanabil diye", "Jarvis beynini ele geçiremez, kendi kendine istek üretmez. Bilgisayarında ne yaptığı “Yaptıklarım” kartında yazar, “dur” deyince durur. "
                        "Para göndermez, şifre girmez, silmeden önce sorar."),
                       ("Neyin dışarı çıktığını gizlemiyoruz", "Canlı konuşurken sesin, izin verdiysen ekranın ve kameran yanıt için Google Gemini'ye gider. Yüzünün bilgisi, notların ve şifrelerin bu bilgisayarda şifreli kalır. "

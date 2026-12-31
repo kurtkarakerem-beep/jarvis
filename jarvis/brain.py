@@ -343,12 +343,13 @@ def make_tools(host):
         return "Kaydırdım."
 
     def yaz(metin: str) -> str:
-        """Odaktaki alana klavyeyle metin yazar. Satır sonu Enter'a basar.
+        """Odaktaki alana klavyeyle metin yazar. Satır sonu Enter'a basar. Yalnız yazılacak sözü ver: "yaz", "şunu yaz", "diye yaz" gibi komut sözleri metne girmez.
 
         Args:
             metin: Yazılacak metin.
         """
-        return safe(tools.type_text, metin)
+        words = tools.dictated(metin, spoken())
+        return safe(tools.type_text, words) if words else "Yazılacak söz yok. Ne yazayım diye sor."
 
     def tusa_bas(kisayol: str) -> str:
         """Bir tuşa ya da kısayola basar.
@@ -399,6 +400,19 @@ def make_tools(host):
             gorev: Yapılacak iş, kullanıcının sözleriyle, eksiksiz. Yarım kalan işe dönülecekse: devam et.
         """
         return safe(host.phone_use, gorev)
+
+    def birlikte_izle(acik: bool) -> str:
+        """Ekranı durmadan izler, videonun sesini dinler, bitince kendi yorumunu söyler. "Benimle izle", "film izleyelim", "ekranımı sürekli izle" deyince aç.
+
+        Args:
+            acik: true başlatır, false bırakır.
+        """
+        return safe(host.watch_together, acik)
+
+    def izlediklerin() -> str:
+        """Birlikte izlerken tutulan notlar. Kullanıcı izlenen videoda az önce ne olduğunu, kimin ne dediğini ya da ne düşündüğünü sorunca bak."""
+        host.looked = True
+        return host.together.told()
 
     def telefon_ekrani(acik: bool) -> str:
         """Bağlı telefonun ekranını bilgisayarda gösterir ya da kapatır.
@@ -675,8 +689,11 @@ def make_tools(host):
 
         Args:
             kisi: Kayıtlı kişinin adı.
-            mesaj: Gönderilecek metin.
+            mesaj: Gönderilecek metin. "yaz", "de", "gönder" gibi komut sözleri metne girmez.
         """
+        mesaj = tools.dictated(mesaj, spoken())
+        if not mesaj:
+            return "Mesajda yazılacak söz yok. Ne yazayım diye sor."
         people = vault.get("kisiler")
         name = tools.best_match(kisi, list(people))
         if not name:
@@ -1159,12 +1176,13 @@ class Brain:
         self.reset()
         return "İş çok uzadı, burada durdum. Devam etmemi istersen söyle."
 
-    def write_json(self, prompt: str, schema: dict, images=(), thinking="medium", patience=60, steady=False, plain=False) -> dict:
+    def write_json(self, prompt: str, schema: dict, images=(), thinking="medium", patience=60, steady=False, plain=False, sounds=()) -> dict:
         """Sohbet geçmişine dokunmadan yapılandırılmış cevap ister. plain: dil kuralı eklenmez. images: JPEG (base64)."""
         if not plain:
             prompt += dil.rule()
-        if images:
-            prompt = [{"type": "user_input", "content": [{"type": "text", "text": prompt}, *({"type": "image", "mime_type": "image/jpeg", "data": d} for d in images)]}]
+        if images or sounds:
+            prompt = [{"type": "user_input", "content": [{"type": "text", "text": prompt}, *({"type": "image", "mime_type": "image/jpeg", "data": d} for d in images),
+                                                         *({"type": "audio", "mime_type": "audio/wav", "data": d} for d in sounds)]}]
         reply = self._create(patience=patience, stoppable=False, steady=steady, input=prompt, generation_config={"thinking_level": thinking},
                              response_format={"type": "text", "mime_type": "application/json", "schema": schema})
         try:
