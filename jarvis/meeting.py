@@ -18,6 +18,7 @@ class Meeting:
     def __init__(self, write_json, user, perform, quiet, busy, tell):
         """perform(replikler, alive, on_line(i), on_done(bitti)); quiet(): sesleri sustur; busy(): biri konuşuyor mu; tell(metin)."""
         self.write_json, self.user, self.perform, self.quiet, self.busy, self.tell = write_json, user, perform, quiet, busy, tell
+        self.fail = lambda error: self.tell(str(error))
         self.topic = None
         self.said: list = []
         self._lines, self._at, self._turn = [], -1, 0
@@ -86,7 +87,7 @@ class Meeting:
             except Exception as e:
                 if turn == self._turn:
                     self.end()
-                    self.tell(str(e) if isinstance(e, BrainError) else "Toplantıyı kuramadım, tekrar dener misin?")
+                    self.fail(e if isinstance(e, BrainError) else BrainError("Toplantıyı kuramadım, tekrar dener misin?"))
                 return
             self._play(turn, lines)
         threading.Thread(target=work, daemon=True, name="toplanti").start()

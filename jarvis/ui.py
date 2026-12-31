@@ -20,7 +20,7 @@ from .scan import ScanView
 from .pilot import HandPilot
 from .buddy import Buddy
 from .hud import CoreView, DockItem, GrabFrame, Hud, Panel, PlanPanel, Skin, Straight, SystemPanel, Tab, TimePanel, TopItem, WeatherPanel
-from . import about, cyber, deck, dil, gosterge, guardian, logo, reaktor, rings, worktop
+from . import about, ariza, cyber, deck, dil, gosterge, guardian, logo, reaktor, rings, worktop
 from .live import VOICES as LIVE_VOICES
 
 STYLE = """
@@ -245,6 +245,9 @@ class SettingsDialog(QDialog):
         self.intro.setChecked(s["acilis"])
         checks.addWidget(self.duck, 5, 0)
         checks.addWidget(self.intro, 5, 1)
+        self.alarm = QCheckBox("Hata olunca kırmızı alarm")
+        self.alarm.setChecked(s["hata_alarmi"])
+        checks.addWidget(self.alarm, 6, 0)
         box.addLayout(form)
         box.addLayout(checks)
         box.addWidget(label("Anahtarı aistudio.google.com/apikey adresinden ücretsiz alırsın. Bu bilgisayarda şifreli saklanır. "
@@ -263,7 +266,7 @@ class SettingsDialog(QDialog):
 
     def save(self):
         self.core.settings.update(
-            asistan_ses=self.loud.value(), arka_ses=self.air.value() > 0, arka_duzey=self.air.value() or self.before["arka_duzey"], video_kis=self.duck.isChecked(), acilis=self.intro.isChecked(),
+            asistan_ses=self.loud.value(), arka_ses=self.air.value() > 0, arka_duzey=self.air.value() or self.before["arka_duzey"], video_kis=self.duck.isChecked(), acilis=self.intro.isChecked(), hata_alarmi=self.alarm.isChecked(),
             asistan_adi=self.name.text().strip() or "Jarvis", kullanici_adi=self.user.text().strip() or "Efendim", hitap=self.call.value(), dil=self.tongue.currentData() or "tr", tanisildi=True,
             sehir=self.city.text().strip(), konusma_acik=self.talk.isChecked(),
             kamera_no=self.camera.value(), sormadan=self.direct.isChecked(), bekci=self.guard.isChecked(), izle_ekran=self.watch.isChecked(), izle_hep=self.always.isChecked(), sesle_ac=self.wake.isChecked(), alkisla_ac=self.clap.isChecked(), soz_kes=self.barge.isChecked(), ses_ayikla=self.sift.isChecked(),
@@ -546,6 +549,7 @@ class MainWindow(QMainWindow):
         self.mic_state = "kapali"
         self.work_state = "hazir"
         self.aside = False
+        self.fault_scene, self.fault_at = None, -999.0
         self.grabber, self.frame_glow, self.held = windows.Grabber(), GrabFrame(), None
         self.pages = QStackedWidget()
         for page in (self._home(), self._private(), self._vault()):
@@ -928,6 +932,31 @@ class MainWindow(QMainWindow):
         self.intro.show()
         self.intro.raise_()
 
+    def _fault(self, info):
+        """Hata sahnesi. Art arda gelen hatada siren yinelenmez; pencere önde değilse neden sesle de söylenir."""
+        scene, self.fault_scene = self.fault_scene, None
+        if scene is not None:
+            scene.finish()
+        if info is None:
+            return
+        busy = getattr(self, "intro", None) is not None and self.intro.isVisible()
+        if not self.isVisible() or self.isMinimized() or busy:
+            return self.core.reply(info["soz"])
+        now = time.monotonic()
+        brief, self.fault_at = now - self.fault_at < 20, now
+        shown = ariza.Scene(self.centralWidget(), {**info, "soz": dil.tr(info["soz"])}, self.core.name, brief, self._fault_over)
+        self.fault_scene = shown
+        self.core.alarm.ring(brief)
+        if self.isActiveWindow():
+            self.core.reply(info["soz"], aloud=False)
+        else:
+            QTimer.singleShot(int(1000 * (shown.back + shown.FADE)), lambda: self.core.reply(info["soz"]))
+
+    def _fault_over(self, early):
+        self.fault_scene = None
+        if early:
+            self.core.alarm.stop()
+
     def resizeEvent(self, e):
         super().resizeEvent(e)
         if getattr(self, "intro", None):
@@ -1191,6 +1220,7 @@ class MainWindow(QMainWindow):
         c.ask_confirm.connect(self._confirm)
         c.unlock.connect(self.unlock)
         c.stage.connect(self.core_view.become)
+        c.fault.connect(self._fault)
         c.marks.connect(self._marks)
         c.picture_in.connect(self._show_picture)
         c.model_in.connect(self._show_model)

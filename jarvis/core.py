@@ -11,7 +11,7 @@ from datetime import timedelta
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 
-from . import about, ambience, face, control, data, desk, dil, droid, homework, moods, guard, hologram, paint, persona, physics, play, scan, sketch, tools, watch, windows, world
+from . import about, ambience, ariza, face, control, data, desk, dil, droid, homework, moods, guard, hologram, paint, persona, physics, play, scan, sketch, tools, watch, windows, world
 from .agenda import Agenda
 from .brain import Brain, BrainError, live_tools, Tool
 from .commands import MIC_OFF, CommandRouter, spoken_digits, HOLD, LET_GO
@@ -57,6 +57,7 @@ class Core(QObject):
     ui = pyqtSignal(str)
     ask_confirm = pyqtSignal(str, object)
     unlock = pyqtSignal()
+    fault = pyqtSignal(object)           # hata sahnesi: ariza.report sonucu; None sahneyi kapatır
     stage = pyqtSignal(str)              # ekranda görünen karakter
     picture_in = pyqtSignal(object)      # sohbette gösterilecek küçük fotoğraf (JPEG)
     marks = pyqtSignal(object)           # küredeki depremler
@@ -99,6 +100,7 @@ class Core(QObject):
         self.camera_watch = False        # Jarvis kamerayı da sürekli görsün mü (her açılışta kapalı başlar)
         self.readers = {who: Reader(lambda: self.vault.get("gemini_key"), self.voice_of) for who in persona.ALL}
         self.speaker = Speaker(self.settings, lambda s: self.state.emit("konusuyor" if s else "hazir"), self.level.emit, self._natural)
+        self.alarm = ariza.Alarm(self.settings, self.speaker.echo.played)
         self.timers = Timers(lambda m: self.reply("Hatırlatma: " + m), self._do_later, self.vault)
         self.agenda = Agenda(self.vault, self.reply)
         self.skills = Skills(self.vault, self.confirm, None, self.reply, direct=lambda: self.direct, trusted=self._asked_for_skill)
@@ -132,6 +134,7 @@ class Core(QObject):
         self.table = Meeting(self.brain.write_json, lambda: self.settings["kullanici_adi"],
                              lambda lines, alive, on_line, on_done: self.perform(lines, self.settings["kisilik"], alive, on_line, on_done),
                              self.speaker.stop, self._someone_talks, self.reply)
+        self.table.fail, r.alarm = self.trouble, self.fault_alarm
         self.listener = Listener(self.settings, self.speaker, self.submit, self.mic.emit,
                                  lambda e: self.said.emit("bilgi", e))
         self.wake = WakeWord(self.listener, lambda: [self.settings["asistan_adi"], *persona.ALL],
@@ -141,7 +144,7 @@ class Core(QObject):
         self.live = LiveVoice(
             self.settings, lambda: self.vault.get("gemini_key"), self._live_prompt, live_tools(self.brain, self),
             self.speaker.speaking.is_set, on_user=self._live_heard, on_reply=self._live_said, on_state=self._live_state,
-            on_level=self.level.emit, on_voice=self.voice.emit, on_error=lambda e: self.said.emit("bilgi", e),
+            on_level=self.level.emit, on_voice=self.voice.emit, on_error=self._live_trouble,
             on_tool=lambda name: self.said.emit("bilgi", name.replace("_", " ")), on_fail=lambda: (watch.cloak(False), self.listener.start()))
         self.live.on["on_barge"] = self.listener.on_barge = self._barge
         self.live.on["on_sound"] = self._sound
@@ -460,7 +463,7 @@ class Core(QObject):
                 self.model_in.emit((title, str(spec.get("bilgi") or "")[:80], parts))
                 self.reply(f"{title} hazır. Yumruğunla çevir, bir parçayı kıstırıp çek. İç parçalar tahminim, gerçeği farklı olabilir.")
             except BrainError as e:
-                self.reply(str(e))
+                self.trouble(e)
             except Exception as e:
                 print("Model çıkmadı:", type(e).__name__, str(e)[:200])
                 self.reply("Modeli çıkaramadım, bir daha dener misin?")
@@ -735,7 +738,7 @@ class Core(QObject):
                     f"{k}. {items[n - 1]['ad']}{' (en iyilerden)' if n in best else ''}: {items[n - 1].get('anlat', '')} İlk adım: {items[n - 1].get('ilk_adim', '')}" for k, n in enumerate(order, 1)))
                 self.reply(" ".join(str(found.get("soz") or f"En sevdiğim: {items[best[0] - 1]['ad']}.").split()))
             except (ToolError, BrainError) as e:
-                self.reply(str(e))
+                self.trouble(e)
             except Exception:
                 traceback.print_exc()
                 self.reply("Fikirleri toparlayamadım, bir daha söyler misin?")
@@ -767,7 +770,7 @@ class Core(QObject):
                     self.said.emit("bilgi", f"{self.dataset.rows:,} satır hazır.".replace(",", "."))
                 self.reply(data.analyse(self.dataset, question, self.brain.write_json, lambda text: self.said.emit("bilgi", text)))
             except (ToolError, BrainError) as e:
-                self.reply(str(e))
+                self.trouble(e)
             except Exception:
                 traceback.print_exc()
                 self.reply("Bu veriyi işleyemedim.")
@@ -796,7 +799,7 @@ class Core(QObject):
                 self.picture_in.emit(watch.jpeg(watch.shrink(image, 300)))
                 self.reply("Görselin hazır, Resimler içindeki Jarvis klasöründe.")
             except (ToolError, BrainError) as e:
-                self.reply(str(e))
+                self.trouble(e)
             except Exception as e:
                 traceback.print_exc()
                 self.reply(f"Görseli çizemedim: {type(e).__name__}")
@@ -1314,7 +1317,7 @@ class Core(QObject):
                 self._thinking = True
                 self.state.emit("dusunuyor")
             text, images = text if isinstance(text, tuple) else (text, ())
-            native = False
+            native, wrong = False, None
             try:
                 answer, native = (self.router.run(text), False) if not images else (self.brain.ask(text, images), True)
                 skill = self.skills.match(text) if answer is None else None
@@ -1323,10 +1326,10 @@ class Core(QObject):
                 if answer is None:
                     answer, native = (self.brain.ask(text), True) if self.brain.ready else (NO_BRAIN, False)
             except (ToolError, BrainError) as e:
-                answer, native = str(e), False
+                answer, native, wrong = str(e), False, e
             except Exception as e:
                 traceback.print_exc()
-                answer = f"Beklenmedik bir hata oldu: {e}"
+                answer, native, wrong = "Beklenmedik bir hata oldu, bir daha dener misin?", False, e
             if not self.private_chat:
                 try:
                     self.vault.log(text, answer)
@@ -1335,7 +1338,9 @@ class Core(QObject):
             if main:
                 self._thinking = False
                 self.state.emit("hazir")
-            if answer:
+            if wrong is not None:
+                self.trouble(wrong, answer)
+            elif answer:
                 self.reply(answer, True) if native and dil.foreign() else self.reply(answer)
 
     def call(self) -> str:
@@ -1362,13 +1367,39 @@ class Core(QObject):
             self.reply(" ".join(parts))
         threading.Thread(target=work, daemon=True, name="selam").start()
 
-    def reply(self, text: str, native: bool = False) -> None:
-        """native: söz zaten kullanıcının dilinde (Gemini yazdı); hazır cümleler çevrilir."""
+    def trouble(self, error, said: str = "") -> None:
+        """Hata oldu: konuşmak yerine kırmızı sahne ve alarm. ToolError hata değil, sıradan cevaptır ("Önce fotoğraf gönder")."""
+        said = said or str(error)
+        if isinstance(error, ToolError) or self.locked or self.closing or not self.settings["hata_alarmi"] or not self.receivers(self.fault):
+            self.reply(said)
+        else:
+            self.fault.emit(ariza.report(error, said))
+
+    def _live_trouble(self, said):
+        """Canlı konuşmanın kendi yedeği var; yalnız bağlantı koparsa sahne açılır."""
+        if said.startswith("Canlı konuşma bağlanamadı"):
+            self.trouble(BrainError(said))
+        else:
+            self.said.emit("bilgi", said)
+
+    def fault_alarm(self, what: str) -> str:
+        """Hata alarmını açar, kapatır ya da dener."""
+        if what == "dene":
+            if not self.receivers(self.fault):
+                return "Hata ekranını gösteremiyorum."
+            self.fault.emit({**ariza.report(BrainError(""), "Bu bir deneme, gerçek bir hata yok."), "kod": "TEST"})
+            return ""
+        self.settings.update(hata_alarmi=what == "ac")
+        return "Hata olunca kırmızı alarm veririm." if what == "ac" else "Hata alarmını kapattım, hatayı sözle söylerim."
+
+    def reply(self, text: str, native: bool = False, aloud: bool = True) -> None:
+        """native: söz zaten kullanıcının dilinde (Gemini yazdı); hazır cümleler çevrilir. aloud: sesli de söylensin."""
         if self.locked:                 # kilitliyken yabancı hiçbir şey duymasın
             return
         if not dil.foreign() or native and text not in dil.source()[0]:
             self._tell("asistan", text)
-            self.speaker.say(text)
+            if aloud:
+                self.speaker.say(text)
             return
         generation = self.speaker._generation
 
@@ -1377,7 +1408,8 @@ class Core(QObject):
                 said = dil.whole(text)
             if generation == self.speaker._generation and not self.locked:
                 self._tell("asistan", said)
-                self.speaker.say(said)
+                if aloud:
+                    self.speaker.say(said)
         threading.Thread(target=work, daemon=True, name="ceviri-soz").start()
 
     def stop_all(self):
@@ -1386,6 +1418,8 @@ class Core(QObject):
         self.brain.cancelled = True
         self.table.end()
         self.speaker.stop()
+        self.alarm.stop()
+        self.fault.emit(None)
         self.live.interrupt()
 
     def confirm(self, question: str) -> bool:

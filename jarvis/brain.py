@@ -62,7 +62,8 @@ NUDGE = ("[Sistem: Hiçbir araç çağırmadın, yani söylediğin iş olmadı. 
 
 
 class BrainError(Exception):
-    pass
+    """cause: asıl hata; tried: denenen modeller; wait: yeniden denemeye kalan saniye."""
+    cause, tried, wait = None, (), 0.0
 
 
 # ------------------------------------------------------------------ araç tanımı
@@ -954,7 +955,10 @@ class Brain:
                 error = e
                 break  # anahtar ya da istek sorunu; başka model çözmez
             self.busy_until[model] = time.monotonic() + max(COOLDOWN, retry_after(str(e)))
-        raise BrainError(explain(error)) from None
+        failed = BrainError(explain(error))
+        failed.cause, failed.tried = error, tuple(models[:len(models) - len(waiting)])
+        failed.wait = max(0.0, min((self.busy_until.get(m, 0) for m in models), default=0) - time.monotonic())
+        raise failed from None
 
     def ask(self, text: str, images=()) -> str:
         """Bir soruyu, gerekirse araç kullanarak, sonuna kadar yürütür. images: istekle birlikte gösterilecek JPEG'ler (base64)."""

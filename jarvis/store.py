@@ -65,6 +65,7 @@ DEFAULTS = {
     "yuz_yok": True,            # yüz kilidi açıkken, sahibi kameradan çıkınca da kilitle
     "izin_soruldu": False,      # ilk açılıştaki izin ekranı
     "sade": True,               # sade ana ekran; False: iki yan ekranlı komuta masası
+    "hata_alarmi": True,        # hata olunca kırmızı ekran ve alarm
     "acilis": True,             # açılış gösterisi
     "kartlar": [],              # sade ekranda ayrıca açık duran kartlar
     "ust_ekran": 0,             # "yukarıdaki ekran" hangisi; 0 kendisi bulur

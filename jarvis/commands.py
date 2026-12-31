@@ -63,7 +63,7 @@ class CommandRouter:
         self.settings, self.timers, self.confirm, self.ui = settings, timers, confirm, ui_action
         self.place, self.new_skill, self.agenda = place, new_skill, agenda
         self.modes = None   # Core doldurur
-        self.simulate = self.scan = self.sentry = self.emergency = self.word_model = self.archive = self.from_photo = self.photo = self.persona = self.war = self.waking = self.meeting = self.world = self.tutor = self.hold = self.see_always = self.ideas = self.process = self.play = self.sketch = self.draw = self.end_meeting = self.note = self.desk = self.phone_resume = self.phone_use = self.phone_screen = self.take = self.tasks = self.let_go = self.face = self.guest = self.forget_faces = self.face_model = self.own_volume = self.air = self.update = lambda *a, **k: None   # Core doldurur
+        self.alarm = self.simulate = self.scan = self.sentry = self.emergency = self.word_model = self.archive = self.from_photo = self.photo = self.persona = self.war = self.waking = self.meeting = self.world = self.tutor = self.hold = self.see_always = self.ideas = self.process = self.play = self.sketch = self.draw = self.end_meeting = self.note = self.desk = self.phone_resume = self.phone_use = self.phone_screen = self.take = self.tasks = self.let_go = self.face = self.guest = self.forget_faces = self.face_model = self.own_volume = self.air = self.update = lambda *a, **k: None   # Core doldurur
         self.games = games.Games()
         self.radar, self.done = None, lambda name, detail, good: None     # Core bağlar
         self.smart = lambda: False      # Gemini hazırsa bulunamayan uygulama adları ona sorulur
@@ -135,6 +135,7 @@ class CommandRouter:
             (r"^(?:fotografi|resmi|fotograftakileri) tara$", lambda m, t: self.scan("son")),
             (r"^nobet (?:tut|modu|modunu ac|modu ac|baslat)$|^nobete gec$|^odayi koru$", lambda m, t: self.sentry(True)),
             (r"^nobet(?:i|ten)? (?:bitir|birak|cik|kapat)$|^nobet modu(?:nu)? kapat$", lambda m, t: self.sentry(False)),
+            (r"^hata (?:alarmi|ekrani|sahnesi)(?:ni|n)? (?P<a>ac|kapat|dene|goster)$", lambda m, t: self.alarm("dene" if m["a"] == "goster" else m["a"])),
             (r"^acil durum(?: (?:protokolu|protokolunu|modu|modunu))?(?: (?:ac|baslat|calistir|uygula))?$", lambda m, t: self.emergency()),
             # karakterler
             (r"^(?P<w>jarvis|friday|fraydey|ultron)[,'’ ]*\w{0,3} ?(?:geri )?(?:gec|don|gel|uyan|cagir|gozlerini ac|gozunu ac)$",
