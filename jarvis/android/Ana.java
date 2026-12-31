@@ -12,6 +12,7 @@ import android.graphics.Color;
 import android.graphics.Insets;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
@@ -43,12 +44,21 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -111,6 +121,8 @@ public class Ana extends Activity {
             public void onPageFinished(WebView v, String adres) {
                 hazir = true;
                 if (gelen != null) soyle("gelenAnahtar()");
+                if (guncelle) guncelleBasla();
+                else Guncelle.bak(Ana.this, false);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -133,6 +145,7 @@ public class Ana extends Activity {
             }
         });
         al(getIntent());
+        Guncelle.kur(this);
         web.loadUrl(YER + "index.html");
     }
 
@@ -205,7 +218,34 @@ public class Ana extends Activity {
         al(i);
     }
 
+    private boolean guncelle, izinBekle;       // bildirimdeki Güncelle'ye basıldı; kurma izni ekranından dönülecek
+
+    private void guncelleBasla() {
+        guncelle = false;
+        if (getPackageManager().canRequestPackageInstalls()) {
+            Guncelle.yukle(this);
+            return;
+        }
+        izinBekle = true;
+        soyle("guncelDurum('izin')");
+        if (!ac(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", getPackageName(), null)))) izinBekle = false;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!izinBekle) return;
+        izinBekle = false;
+        if (getPackageManager().canRequestPackageInstalls()) Guncelle.yukle(this);
+        else soyle("guncelDurum('izinyok')");
+    }
+
     private void al(Intent i) {
+        if (i != null && "guncelle".equals(i.getAction())) {
+            i.setAction(Intent.ACTION_MAIN);
+            guncelle = true;
+            if (hazir) guncelleBasla();
+        }
         String k = i == null ? null : i.getStringExtra("anahtar");
         if (k == null || !k.matches("[\\w.-]{20,200}")) return;
         i.removeExtra("anahtar");
@@ -223,12 +263,14 @@ public class Ana extends Activity {
     @Override
     protected void onDestroy() {
         if (acik == this) acik = null;
+        hoparlorAc(false);
+        hat.shutdownNow();
         stopService(new Intent(this, Izle.class));
         web.destroy();
         super.onDestroy();
     }
 
-    /** Sayfaya yalnız bu dosyalardaki sabit çağrılar gider. */
+    /** Sayfaya yalnız bu dosyalardaki sabit çağrılar gider; dışarıdan gelen söz tırnaklanır. */
     void soyle(String js) {
         runOnUiThread(() -> web.evaluateJavascript(js, null));
     }
@@ -252,18 +294,95 @@ public class Ana extends Activity {
         return g.generateKey();
     }
 
-    private boolean sakla(String soz) {
+    private boolean sakla(String ad, String soz) {
         try {
             if (soz.isEmpty()) {
-                defter.edit().remove("anahtar").apply();
+                defter.edit().remove(ad).apply();
                 return true;
             }
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.ENCRYPT_MODE, kilit());
-            defter.edit().putString("anahtar", Base64.encodeToString(c.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(c.doFinal(soz.getBytes("UTF-8")), Base64.NO_WRAP)).apply();
+            defter.edit().putString(ad, Base64.encodeToString(c.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(c.doFinal(soz.getBytes("UTF-8")), Base64.NO_WRAP)).apply();
             return true;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    private String cikar(String ad) {
+        String[] p = defter.getString(ad, "").split(":");
+        if (p.length != 2) return "";
+        try {
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE, kilit(), new GCMParameterSpec(128, Base64.decode(p[0], Base64.NO_WRAP)));
+            return new String(c.doFinal(Base64.decode(p[1], Base64.NO_WRAP)), "UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Bilgisayardaki Jarvis'in QR kodu: yalnız ev ağındaki bir adres ve gizli kod. */
+    private static final Pattern PC = Pattern.compile("http://((?:10|192\\.168|172\\.(?:1[6-9]|2\\d|3[01]))(?:\\.\\d{1,3}){2,3}):(\\d{2,5})/#([\\w-]{20,64})");
+    private final ExecutorService hat = Executors.newCachedThreadPool();
+
+    /** Ev ağındaki Jarvis'e tek istek. Bağlantı şifresizdir, bu yüzden internet adresine izin verilmez. */
+    private void pcYolla(int no, String yol, String govde) {
+        int kod = 0;
+        byte[] cevap = new byte[0];
+        Matcher m = PC.matcher(cikar("pc"));
+        if (m.matches() && yol.matches("/api/(komut|fare|olaylar\\?no=(son|\\d{1,9}))")) {
+            try (Socket s = new Socket()) {
+                s.connect(new InetSocketAddress(InetAddress.getByName(m.group(1)), Integer.parseInt(m.group(2))), 4000);
+                s.setSoTimeout(30000);
+                s.setTcpNoDelay(true);
+                byte[] g = govde.getBytes("UTF-8");
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                b.write(((g.length > 0 ? "POST " : "GET ") + yol + " HTTP/1.0\r\nHost: jarvis\r\nX-Anahtar: " + m.group(3) + "\r\nContent-Type: application/json\r\nContent-Length: " + g.length + "\r\n\r\n").getBytes("UTF-8"));
+                b.write(g);
+                s.getOutputStream().write(b.toByteArray());
+                InputStream i = s.getInputStream();
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                byte[] t = new byte[8192];
+                for (int n; o.size() < 2000000 && (n = i.read(t)) > 0; ) o.write(t, 0, n);
+                String ham = o.toString("ISO-8859-1");
+                int son = ham.indexOf("\r\n\r\n");
+                if (son > 12) {
+                    kod = Integer.parseInt(ham.substring(9, 12));
+                    cevap = ham.substring(son + 4).getBytes("ISO-8859-1");
+                }
+            } catch (IOException | RuntimeException e) {
+                kod = 0;
+            }
+        }
+        soyle("pcCevap(" + no + "," + kod + ",'" + Base64.encodeToString(cevap, Base64.NO_WRAP) + "')");
+    }
+
+    private int aramaSesi = -1;
+
+    /** Mikrofon açıkken Android sesi arama sesi sayar ve kısar: hoparlöre verilir ve düzeyi açılır, bitince eski hâline döner. */
+    private void hoparlorAc(boolean acik) {
+        AudioManager a = getSystemService(AudioManager.class);
+        try {
+            if (!acik) {
+                if (aramaSesi >= 0) a.setStreamVolume(AudioManager.STREAM_VOICE_CALL, aramaSesi, 0);
+                aramaSesi = -1;
+                if (Build.VERSION.SDK_INT >= 31) a.clearCommunicationDevice();
+                else a.setSpeakerphoneOn(false);
+                return;
+            }
+            for (AudioDeviceInfo d : a.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                int t = d.getType();
+                if (t == AudioDeviceInfo.TYPE_WIRED_HEADSET || t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || t == AudioDeviceInfo.TYPE_USB_HEADSET || t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return;      // kulaklıkta yükseltilmez
+            }
+            if (Build.VERSION.SDK_INT >= 31) {
+                for (AudioDeviceInfo d : a.getAvailableCommunicationDevices()) if (d.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) a.setCommunicationDevice(d);
+            } else {
+                a.setSpeakerphoneOn(true);
+            }
+            if (aramaSesi < 0) aramaSesi = a.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+            a.setStreamVolume(AudioManager.STREAM_VOICE_CALL, a.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL), 0);
+        } catch (RuntimeException e) {
+            android.util.Log.w("Jarvis", "Hoparlör ayarlanamadı: " + e.getClass().getSimpleName());
         }
     }
 
@@ -271,27 +390,61 @@ public class Ana extends Activity {
     class Kopru {
         @JavascriptInterface
         public String anahtar() {
-            String[] p = defter.getString("anahtar", "").split(":");
-            if (p.length != 2) return "";
-            try {
-                Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-                c.init(Cipher.DECRYPT_MODE, kilit(), new GCMParameterSpec(128, Base64.decode(p[0], Base64.NO_WRAP)));
-                return new String(c.doFinal(Base64.decode(p[1], Base64.NO_WRAP)), "UTF-8");
-            } catch (Exception e) {
-                return "";
-            }
+            return cikar("anahtar");
+        }
+
+        @JavascriptInterface
+        public boolean pcVar() {
+            return defter.contains("pc");
+        }
+
+        @JavascriptInterface
+        public boolean pcKaydet(String link) {
+            return PC.matcher(link).matches() && sakla("pc", link);
+        }
+
+        @JavascriptInterface
+        public void pcSil() {
+            sakla("pc", "");
+        }
+
+        @JavascriptInterface
+        public void pcIste(int no, String yol, String govde) {
+            hat.execute(() -> pcYolla(no, yol, govde));
+        }
+
+        @JavascriptInterface
+        public void hoparlor(boolean acik) {       // WebView kendi ayarını yaptıktan sonra
+            web.postDelayed(() -> hoparlorAc(acik), acik ? 700 : 0);
+        }
+
+        @JavascriptInterface
+        public void guncelBak() {
+            Guncelle.bak(Ana.this, true);
+        }
+
+        @JavascriptInterface
+        public void guncelle() {
+            runOnUiThread(Ana.this::guncelleBasla);
+        }
+
+        @JavascriptInterface
+        public void bildirimIzni() {               // yeni sürüm haberi için; bir kez sorulur
+            if (Build.VERSION.SDK_INT < 33 || defter.getBoolean("bildirimSoruldu", false)) return;
+            defter.edit().putBoolean("bildirimSoruldu", true).apply();
+            runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4));
         }
 
         @JavascriptInterface
         public boolean anahtarYaz(String soz) {
-            return sakla(soz.trim());
+            return sakla("anahtar", soz.trim());
         }
 
         @JavascriptInterface
         public boolean gelenAl(boolean kullan) {
             String k = gelen;
             gelen = null;
-            return kullan && k != null && sakla(k);
+            return kullan && k != null && sakla("anahtar", k);
         }
 
         @JavascriptInterface
@@ -360,6 +513,7 @@ public class Ana extends Activity {
             AudioManager a = getSystemService(AudioManager.class);
             try {
                 a.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(a.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * Math.max(0, Math.min(100, yuzde)) / 100f), AudioManager.FLAG_SHOW_UI);
+                if (aramaSesi >= 0) a.setStreamVolume(AudioManager.STREAM_VOICE_CALL, Math.max(1, Math.round(a.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL) * Math.min(100, yuzde) / 100f)), 0);
                 return true;
             } catch (RuntimeException e) {           // rahatsız etme modu
                 return false;

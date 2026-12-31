@@ -16,7 +16,7 @@ from pathlib import Path
 from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPixmap
 
-from .. import about, logo, persona, reaktor
+from .. import about, logo, persona, reaktor, world
 
 HERE = Path(__file__).parent
 OUT = HERE.parent / "telefon.apk"
@@ -40,14 +40,14 @@ def page(to: Path):
             shutil.copy(f, to)
     who = {p.id: {k: getattr(p, k) for k in ("id", "name", "main", "accent", "bg", "card", "line", "text", "dim", "live", "style")} for p in persona.ALL.values()}
     info = f"Geliştiriciler: {' ve '.join(about.MAKERS)}. İlham kaynağı: Alp Ünlü. Kod Claude Code ile yazıldı. Reklam yok, satılamaz."
+    kara = [n for dot in json.loads((Path(world.__file__).parent / "kara.json").read_text("utf-8")) for n in dot[:2]]      # Ultron'un dünyası: enlem, boylam
     (to / "veri.js").write_text("'use strict';\n" + "".join(f"const {k} = {json.dumps(v, ensure_ascii=False)};\n" for k, v in (
-        ("KISILER", who), ("INSAN", persona.HUMAN), ("KIMLIK", about.IDENTITY), ("HAKKINDA", info))), "utf-8")
-    for p in persona.ALL.values():
-        for n in range(reaktor.LAST + 1):
-            plate = reaktor.plate(n, 320, p)
-            image = art(640, lambda q: q.drawPixmap(QRectF(0, 0, 640, 640), plate, QRectF(plate.rect())))
-            if not image.save(str(to / "img" / f"{p.id}-{n}.webp"), "WEBP", 86):
-                sys.exit("WebP yazılamadı.")
+        ("KISILER", who), ("INSAN", persona.HUMAN), ("KIMLIK", about.IDENTITY), ("HAKKINDA", info), ("SURUM", about.VERSION), ("KARA", kara))), "utf-8")
+    for n in range(reaktor.LAST + 1):      # reaktör yalnız Jarvis'indir; Friday'in çiçeğini ve Ultron'un dünyasını kadran.js çizer
+        plate = reaktor.plate(n, 320, persona.ALL["jarvis"])
+        image = art(640, lambda q: q.drawPixmap(QRectF(0, 0, 640, 640), plate, QRectF(plate.rect())))
+        if not image.save(str(to / "img" / f"jarvis-{n}.webp"), "WEBP", 86):
+            sys.exit("WebP yazılamadı.")
     logo.pixmap(192).save(str(to / "img" / "logo.webp"), "WEBP", 92)
 
 
@@ -65,7 +65,7 @@ def look(res: Path):
     art(72, mark).save(str(res / "drawable-xxhdpi" / "bildirim.png"))
     (res / "mipmap-anydpi-v26" / "simge.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">'
         '<background android:drawable="@color/zemin"/><foreground android:drawable="@mipmap/simge_on"/></adaptive-icon>', "utf-8")
-    (res / "values" / "hepsi.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="zemin">#07172b</color><color name="koyu">#01050b</color>'
+    (res / "values" / "hepsi.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n<resources><string name="depo">' + about.REPO + '</string><color name="zemin">#07172b</color><color name="koyu">#01050b</color>'
         '<style name="Koyu" parent="@android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">@color/koyu</item><item name="android:statusBarColor">@color/koyu</item>'
         '<item name="android:navigationBarColor">@color/koyu</item></style></resources>', "utf-8")
 
@@ -88,7 +88,8 @@ def main(kit: Path, work: Path, keys: Path, only=False):
     look(work / "res")
     aapt = tools / "aapt2.exe"
     run(aapt, "compile", "--dir", work / "res", "-o", work / "res.zip")
-    run(aapt, "link", "-I", sdk, "--manifest", HERE / "AndroidManifest.xml", "-A", work / "assets", "-0", ".webp", "--java", work / "gen", "-o", work / "bos.apk", work / "res.zip")
+    a, b, c = (int(x) for x in about.VERSION.split("."))          # telefon da bilgisayarla aynı sürüm sayısını taşır
+    run(aapt, "link", "--version-name", about.VERSION, "--version-code", a * 10000 + b * 100 + c, "-I", sdk, "--manifest", HERE / "AndroidManifest.xml", "-A", work / "assets", "-0", ".webp", "--java", work / "gen", "-o", work / "bos.apk", work / "res.zip")
     (work / "sinif").mkdir()
     (work / "dex").mkdir()
     run(java / "javac.exe", "-encoding", "UTF-8", "-source", "8", "-target", "8", "-Xlint:-options", "-bootclasspath", f"{sdk}{os.pathsep}{tools / 'core-lambda-stubs.jar'}",

@@ -78,9 +78,14 @@ class Canli {
     this.cikis = this.cikis || new AudioContext({ sampleRate: 24000 }); const x = this.cikis; if (x.state === 'suspended') x.resume();
     const h = atob(b64), n = h.length >> 1, kutu = x.createBuffer(1, n, 24000), v = kutu.getChannelData(0); let g = 0;
     for (let i = 0; i < n; i++) { let q = h.charCodeAt(2 * i) | h.charCodeAt(2 * i + 1) << 8; if (q > 32767) q -= 65536; v[i] = q / 32768; g += v[i] * v[i]; }
-    const k = x.createBufferSource(); k.buffer = kutu; k.connect(x.destination); this.vakit = Math.max(this.vakit, x.currentTime + .06); k.start(this.vakit);
+    const k = x.createBufferSource(); k.buffer = kutu; k.connect(this.yukselt(x)); this.vakit = Math.max(this.vakit, x.currentTime + .06); k.start(this.vakit);
     setTimeout(() => this.calan.has(k) && this.o.duzey(Math.sqrt(g / n) * 4), (this.vakit - x.currentTime) * 1000);
     this.vakit += kutu.duration; this.calan.add(k); this.hal('konusuyor'); k.onended = () => { this.calan.delete(k); if (!this.calan.size && !this.isler) this.hal(this.bos()); };
+  }
+  // telefon, mikrofon açıkken sesi arama sesi gibi kısar: burada yükseltilir, sınırlayıcı çatlamayı önler
+  yukselt(x) {
+    if (!this.kazanc) { this.kazanc = x.createGain(); const s = x.createDynamicsCompressor(); s.threshold.value = -10; s.knee.value = 6; s.ratio.value = 14; s.attack.value = .003; s.release.value = .15; this.kazanc.connect(s); s.connect(x.destination); }
+    this.kazanc.gain.value = this.o.ses(); return this.kazanc;
   }
   sus() { this.calan.forEach(k => { k.onended = null; try { k.stop(); } catch {} }); this.calan.clear(); this.vakit = 0; }
   kes() { this.sustu = true; this.sus(); this.soylenen = ''; this.hal(this.bos()); }
@@ -92,8 +97,8 @@ class Canli {
     const x = new AudioContext({ sampleRate: 16000 }); await x.audioWorklet.addModule('mikrofon.js');
     const d = new AudioWorkletNode(x, 'mikrofon', { numberOfOutputs: 0 }); x.createMediaStreamSource(akis).connect(d);
     d.port.onmessage = e => { if (!this.mikrofon) return; if (!this.calan.size) this.o.duzey(e.data.duzey * 7); if (this.bagli) { const b = new Uint8Array(e.data.ses); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); this.yolla({ realtimeInput: { audio: { data: btoa(s), mimeType: 'audio/pcm;rate=16000' } } }, false); } };
-    this.mikrofon = { akis, x }; akis.getTracks()[0].onended = () => { this.mikrofonKapat(); if (this.istek) this.mikrofonAc(); };      // başka uygulama aldıysa yeniden dene
+    this.mikrofon = { akis, x }; this.o.hoparlor(true); akis.getTracks()[0].onended = () => { this.mikrofonKapat(); if (this.istek) this.mikrofonAc(); };      // başka uygulama aldıysa yeniden dene
     this.baglan(); this.hal(this.bagli ? this.bos() : 'baglaniyor'); return true;
   }
-  mikrofonKapat() { const m = this.mikrofon; this.mikrofon = null; if (m) { m.akis.getTracks().forEach(t => { t.onended = null; t.stop(); }); m.x.close(); if (this.bagli) this.yolla({ realtimeInput: { audioStreamEnd: true } }, false); } }
+  mikrofonKapat() { const m = this.mikrofon; this.mikrofon = null; if (m) { m.akis.getTracks().forEach(t => { t.onended = null; t.stop(); }); m.x.close(); this.o.hoparlor(false); if (this.bagli) this.yolla({ realtimeInput: { audioStreamEnd: true } }, false); } }
 }

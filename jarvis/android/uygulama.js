@@ -5,15 +5,15 @@ const sade = s => s.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, h =
 const defter = { al(k, yok) { try { const v = localStorage.getItem(k); return v === null ? yok : JSON.parse(v); } catch { return yok; } }, koy(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 // tarayıcıda denemek için boş köprü; telefonda gerçek olanı uygulama verir
 const T = window.Telefon || { anahtar: () => sessionStorage.anahtar || '', anahtarYaz: k => { sessionStorage.anahtar = k; return true; }, gelenAl: () => false, uygulamalar: () => '[]', uygulamaAc: () => false, adresAc: () => false, ara: () => false, mesaj: () => false, alarm: () => false,
-  sayac: () => false, fener: () => false, ses: () => false, muzik: () => {}, durum: () => '{"pil":0,"bellek":0,"disk":0,"model":"tarayıcı"}', titre: () => {}, izle: () => {} };
-let ayar = Object.assign({ isim: '', hitap: '', sehir: '', kisi: 'jarvis', konusma: 0, on: true }, defter.al('ayar', {}));
+  sayac: () => false, fener: () => false, ses: () => false, muzik: () => {}, durum: () => '{"pil":0,"bellek":0,"disk":0,"model":"tarayıcı"}', titre: () => {}, izle: () => {}, hoparlor: () => {}, pcVar: () => false, pcKaydet: () => false, pcSil: () => {}, pcIste: () => {}, guncelBak: () => {}, guncelle: () => {}, bildirimIzni: () => {} };
+let ayar = Object.assign({ isim: '', hitap: '', sehir: '', kisi: 'jarvis', konusma: 0, on: true, ses: 3 }, defter.al('ayar', {}));
 let hatira = defter.al('hatira', []), gecmis = defter.al('gecmis', []);
 const kaydet = () => defter.koy('ayar', ayar), kisi = () => KISILER[ayar.kisi], kusak = () => Math.min(4, Math.floor(ayar.konusma / 3));
 
 // -- görünüş
 function giy() {
   const k = kisi(), s = document.documentElement.style; Object.entries({ ana: k.main, vurgu: k.accent, zemin: k.bg, kart: k.card, cizgi: k.line, yazi: k.text, soluk: k.dim }).forEach(([a, v]) => s.setProperty('--' + a, v));
-  Kadran.giy({ ana: k.main, vurgu: k.accent, yazi: k.text, zemin: k.bg }, `img/${ayar.kisi}-${kusak()}.webp`); $('#ad').textContent = k.name; document.querySelectorAll('#kisiler button').forEach(b => { b.classList.toggle('on', b.dataset.k === ayar.kisi); b.setAttribute('aria-pressed', b.dataset.k === ayar.kisi); });
+  Kadran.giy({ ana: k.main, vurgu: k.accent, yazi: k.text, zemin: k.bg }, ayar.kisi === 'jarvis' ? `img/jarvis-${kusak()}.webp` : ayar.kisi); $('#ad').textContent = k.name; document.querySelectorAll('#kisiler button').forEach(b => { b.classList.toggle('on', b.dataset.k === ayar.kisi); b.setAttribute('aria-pressed', b.dataset.k === ayar.kisi); });
 }
 function gostergeler() {
   let d = {}; try { d = JSON.parse(T.durum()); } catch {}
@@ -38,7 +38,7 @@ const canli = window.canli = new Canli({
   arac, sen(m) { sonIstek = m; satir('sen', m); altyazi(''); gelis(); },
   jarvis(m, bitti) { altyazi(m); if (bitti) satir(ayar.kisi, m); },
   hal(h) { $('#durum').textContent = HALLER[h]; Kadran.guc({ hazir: .15, baglaniyor: .5, dinliyor: .45, dusunuyor: .8, konusuyor: 1 }[h]); Kadran.yak('mikrofon', !!canli?.mikrofon); },
-  duzey: x => Kadran.ses(x),
+  duzey: x => Kadran.ses(x), ses: () => ayar.ses, hoparlor: a => T.hoparlor(a),
   hata(ne) { if (ne === 'kod') { canli.yenile(); if (sonIstek) { const s = sonIstek; sonIstek = ''; canli.yaz(s); } return; } bilgi(HATALAR[ne]); if (ne === 'anahtar') ayarAc(); }
 });
 function gelis() { const once = kusak(); ayar.konusma++; kaydet(); if (kusak() !== once) { giy(); gostergeler(); } }
@@ -84,6 +84,8 @@ const ARACLAR = [
   ['unut', 'Hatırlananlardan birini siler.', { bilgi: [M, 'Silinecek bilgi'] }, ['bilgi']],
   ['kamera', 'Kamerayı açar ya da kapatır; açıkken gördüklerin sana gelir.', { acik: [B, ''], arka: [B, 'true arka kamera'] }, ['acik']],
   ['ekrani_izle', 'Telefonun ekranını sürekli izler; birlikte video izlemek için de budur. Telefon kullanıcıya izin sorar.', { acik: [B, ''] }, ['acik']],
+  ['bilgisayara_yaptir', 'Kullanıcının evdeki BİLGİSAYARINDA iş yaptırır; oradaki Jarvis yapar. Yalnız “bilgisayarımda, bilgisayarda, PC’de” denince.', { istek: [M, 'Bilgisayarda yapılacak iş, kısa emir cümlesi; “bilgisayarda” sözü olmadan'] }, ['istek']],
+  ['kendini_guncelle', 'Kullanıcı kendini güncelle ya da yeni sürüm var mı deyince yeni sürüme bakar.', {}],
   ['karakter_degistir', 'Jarvis, Friday ve Ultron arasında geçer.', { kim: [M, 'jarvis, friday ya da ultron'] }, ['kim']]
 ];
 const oldu = (x, evet, hayir) => x ? evet : 'Olmadı: ' + (hayir || 'telefon buna izin vermedi.');
@@ -116,6 +118,8 @@ async function arac(ad, g) {
     case 'unut': { const n = hatira.length, a = sade(g.bilgi || ''); hatira = hatira.filter(h => !sade(h).includes(a) && !a.includes(sade(h))); defter.koy('hatira', hatira); return n > hatira.length ? 'Unuttum.' : 'Böyle bir şey hatırlamıyordum.'; }
     case 'kamera': if (g.arka !== undefined) ayar.on = !g.arka; return g.acik ? (kameraKapat(), await kameraAc()) ? 'Kamera açık, görüntü geliyor.' : 'Olmadı: kamera izni yok.' : (kameraKapat(), 'Kamera kapandı.');
     case 'ekrani_izle': if (!!g.acik === izleniyor) return izleniyor ? 'Zaten izliyorsun.' : 'Zaten izlemiyordun.'; T.izle(!!g.acik); return g.acik ? 'Telefon izin soruyor; kullanıcı kabul edince görüntü gelmeye başlar.' : 'İzleme durdu.';
+    case 'bilgisayara_yaptir': return PC.yaptir(String(g.istek || '').slice(0, 500));
+    case 'kendini_guncelle': T.guncelBak(); return 'Bakılıyor. Yeni sürüm varsa ekranın üstünde Güncelle düğmesi çıkacak; kullanıcı ona basacak.';
     case 'karakter_degistir': { const k = sade(g.kim || ''); if (!KISILER[k]) return 'Böyle biri yok.'; setTimeout(() => gec(k), 1500); return 'Geçiliyor.'; }
   }
   return 'Böyle bir araç yok.';
@@ -156,22 +160,36 @@ $('#foto').onchange = async e => {
 const perde = $('#kur');
 function ayarAc() {
   const ilk = !ayar.isim; $('#kurbas').textContent = ilk ? 'Tanışalım' : 'Ayarlar'; $('#isim').value = ayar.isim; $('#hitap').value = ayar.hitap; $('#sehir').value = ayar.sehir; $('#anahtar').value = ''; $('#anahtar').placeholder = T.anahtar() ? 'Kayıtlı. Değiştirmek için yenisini yapıştır' : 'Anahtarı buraya yapıştır';
-  $('#kuruyari').textContent = ''; $('#vazgec').hidden = ilk; $('#ayarek').hidden = ilk; $('#kamerayon').textContent = ayar.on ? 'Ön kamera' : 'Arka kamera'; $('#hakkinda').textContent = HAKKINDA;
+  $('#kuruyari').textContent = ''; $('#yukseklik').value = ayar.ses; $('#vazgec').hidden = ilk; $('#ayarek').hidden = ilk; $('#kamerayon').textContent = ayar.on ? 'Ön kamera' : 'Arka kamera'; $('#hakkinda').textContent = HAKKINDA; $('#surum').textContent = 'Sürüm ' + SURUM;
   $('#hatira').replaceChildren(...(hatira.length ? hatira.map(h => { const b = document.createElement('button'); b.textContent = h + '  ×'; b.style.cssText = 'display:block;width:100%;text-align:left;margin-bottom:6px'; b.onclick = () => { hatira = hatira.filter(x => x !== h); defter.koy('hatira', hatira); ayarAc(); }; return b; }) : ['Henüz bir şey yok.'])); perde.hidden = false;
 }
 $('#ayar').onclick = ayarAc; $('#vazgec').onclick = () => perde.hidden = true; $('#anahtaral').onclick = () => T.adresAc('https://aistudio.google.com/apikey');
 $('#kamerayon').onclick = () => { ayar.on = !ayar.on; kaydet(); $('#kamerayon').textContent = ayar.on ? 'Ön kamera' : 'Arka kamera'; if (kamera) { kameraKapat(); kameraAc(); } };
+$('#yukseklik').oninput = e => { ayar.ses = +e.target.value; kaydet(); };
 $('#sil').onclick = () => { gecmis = []; defter.koy('gecmis', gecmis); $('#sohbet').textContent = ''; canli.sap = null; perde.hidden = true; };
 $('#kaydet').onclick = () => {
   const isim = $('#isim').value.trim(), k = $('#anahtar').value.trim(); if (!isim) { $('#kuruyari').textContent = 'Adını yaz ki sana sesleneyim.'; return; }
   if (k && !/^[\w.-]{20,200}$/.test(k)) { $('#kuruyari').textContent = 'Bu bir Gemini anahtarına benzemiyor, tamamını kopyaladın mı?'; return; } if (k && !T.anahtarYaz(k)) { $('#kuruyari').textContent = 'Anahtar saklanamadı.'; return; } $('#anahtar').value = '';
   if (!T.anahtar()) { $('#kuruyari').textContent = 'Konuşabilmem için Gemini anahtarı gerekiyor.'; ayar.isim = isim; kaydet(); return; }
-  const ilk = !gecmis.length; Object.assign(ayar, { isim, hitap: $('#hitap').value.trim(), sehir: $('#sehir').value.trim() }); kaydet(); perde.hidden = true; canli.dusus = 0; canli.yenile(); if (ilk) canli.yaz('[Kullanıcı seni telefonuna yeni kurdu. Adıyla selamla, iki kısa cümleyle kendini tanıt; konuşmak için ortadaki reaktöre dokunabileceğini söyle.]');
+  const ilk = !gecmis.length; Object.assign(ayar, { isim, hitap: $('#hitap').value.trim(), sehir: $('#sehir').value.trim() }); kaydet(); perde.hidden = true; T.bildirimIzni(); canli.dusus = 0; canli.yenile(); if (ilk) canli.yaz('[Kullanıcı seni telefonuna yeni kurdu. Adıyla selamla, iki kısa cümleyle kendini tanıt; konuşmak için ortadaki reaktöre dokunabileceğini söyle.]');
 };
+function anahtarGeldi(x) { const soz = x ? 'Anahtarın alındı.' : 'Anahtar saklanamadı.'; if (perde.hidden) bilgi(soz); else { $('#kuruyari').textContent = soz + (x ? ' Şimdi Kaydet’e bas.' : ''); if (x) $('#anahtar').placeholder = 'Kayıtlı. Değiştirmek için yenisini yapıştır'; } if (x) canli.yenile(); }
 function gelenAnahtar() { $('#gelen').hidden = false; }
 $('#gelenyok').onclick = () => { T.gelenAl(false); $('#gelen').hidden = true; };
 $('#gelenal').onclick = () => { const x = T.gelenAl(true); $('#gelen').hidden = true; bilgi(x ? 'Anahtarın kaydedildi.' : 'Anahtar kaydedilemedi.'); if (!ayar.isim) ayarAc(); else { perde.hidden = true; canli.yenile(); } };
-function geri() { if (!$('#gelen').hidden) return $('#gelenyok').onclick(), true; if (!perde.hidden && ayar.isim) return perde.hidden = true; return false; }
+function geri() { if (PC.kapat()) return true; if (!$('#gelen').hidden) return $('#gelenyok').onclick(), true; if (!perde.hidden && ayar.isim) return perde.hidden = true; return false; }
+
+// -- güncelleme: uygulama bakar, düğmeye basınca indirip kurar
+const GUNCEL = { guncel: 'Güncelsin, yeni sürüm yok.', baglanti: 'İndiremedim. İnternetine bak, sonra yeniden bas.', bozuk: 'İnen dosya doğrulanamadı, kurmadım.', izin: 'Açılan ekranda “Bu kaynaktan izin ver”i aç, sonra geri gel.', izinyok: 'O izin olmadan güncelleyemem. Güncelle’ye basıp izni aç.',
+  kuruluyor: 'Kuruluyor… Telefon sorarsa Güncelle’ye bas. Jarvis kapanıp yenilenecek.', vazgecti: 'Vazgeçtin, bu sürümde kalıyoruz.', yer: 'Telefonda yer kalmamış, kuramadım.', kurulmadi: 'Telefon güncellemeyi kurmadı. Yeniden dene.' };
+function guncelVar(surum, not) { $('#yenibas').textContent = `Jarvis ${surum} geldi`; $('#yenisoz').textContent = not.replace(/[#*`_]/g, '').trim().slice(0, 220); $('#yenial').disabled = false; $('#yeni').hidden = false; $('#guncelsoz').textContent = `${surum} sürümü hazır.`; perde.hidden = !!ayar.isim && !!T.anahtar() ? true : perde.hidden; }
+function guncelDurum(ne, n) {
+  const s = ne === 'iniyor' ? `İniyor, yüzde ${n}` : GUNCEL[ne]; $('#guncelsoz').textContent = $('#yenisoz').textContent = s; $('#yenial').disabled = ne === 'iniyor' || ne === 'kuruluyor';
+  if (ne === 'guncel') { $('#yeni').hidden = true; if (perde.hidden) bilgi(s); } else if ($('#yeni').hidden && perde.hidden) { $('#yenibas').textContent = 'Güncelleme'; $('#yeni').hidden = false; }
+}
+$('#yenial').onclick = () => { $('#yenial').disabled = true; T.guncelle(); setTimeout(() => $('#yenial').disabled = $('#yenisoz').textContent.startsWith('İniyor') || $('#yenisoz').textContent.startsWith('Kuruluyor'), 4000); };
+$('#yenisonra').onclick = () => $('#yeni').hidden = true;
+$('#guncelbak').onclick = () => { $('#guncelsoz').textContent = 'Bakıyorum…'; T.guncelBak(); };
 
 // -- başlangıç
 Object.values(KISILER).forEach(k => { const b = document.createElement('button'); b.textContent = k.name; b.dataset.k = k.id; b.style.setProperty('--r', k.main); b.onclick = () => gec(k.id); $('#kisiler').append(b); });
@@ -179,8 +197,8 @@ Kadran.kur([
   { ad: 'mikrofon', soz: 'Mikrofon', is: mikrofon }, { ad: 'kamera', soz: 'Kamera', is: () => kamera ? kameraKapat() : T.anahtar() ? kameraAc() : ayarAc() }, { ad: 'ekran', soz: 'Ekranı izle', is: () => T.anahtar() ? T.izle(!izleniyor) : ayarAc() },
   { ad: 'foto', soz: 'Fotoğraf', is: () => $('#foto').click() }, { ad: 'hava', soz: 'Hava', is: () => gonder('Hava nasıl?') }, { ad: 'haber', soz: 'Haberler', is: () => gonder('Bugünün önemli haberlerini kısaca anlat.') },
   { ad: 'alarm', soz: 'Alarm', is: () => { $('#yazi').value = 'Sabah 7’ye alarm kur'; $('#yazi').focus(); } }, { ad: 'fener', soz: 'Fener', is: () => { const y = !Kadran.f; if (kamera) bilgi('Kamera açıkken fener yanmaz.'); else if (T.fener(y)) { Kadran.f = y; Kadran.yak('fener', y); } else bilgi('Bu telefonda fener yakılamadı.'); } },
-  { ad: 'odev', soz: 'Ödev', is: () => $('#foto').click() }, { ad: 'sus', soz: 'Sustur', is: () => canli.kes() }], mikrofon);
+  { ad: 'bilgisayar', soz: 'Bilgisayar', is: () => PC.ac() }, { ad: 'sus', soz: 'Sustur', is: () => canli.kes() }], mikrofon);
 $('#yaz').onsubmit = e => { e.preventDefault(); const m = $('#yazi').value; $('#yazi').value = ''; gonder(m); };
 $('#yazi').onfocus = () => document.body.classList.add('klavye'); $('#yazi').onblur = () => document.body.classList.remove('klavye');
 giy(); gostergeler(); setInterval(gostergeler, 15000); gecmis.slice(-30).forEach(([k, m]) => satir(k, m, false));
-if (!ayar.isim || !T.anahtar()) ayarAc();
+if (!ayar.isim || !T.anahtar()) ayarAc(); else T.bildirimIzni();
