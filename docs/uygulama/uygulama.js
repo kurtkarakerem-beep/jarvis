@@ -153,7 +153,7 @@ function izleBitti() { clearInterval(izleSaat); if (izleniyor) bilgi('Ekranını
 $('#foto').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { const b = await createImageBitmap(f), k = Math.min(1, 1280 / Math.max(b.width, b.height)), t = document.createElement('canvas'); t.width = b.width * k; t.height = b.height * k; t.getContext('2d').drawImage(b, 0, 0, t.width, t.height);
-    const v = t.toDataURL('image/jpeg', .85), i = new Image(); i.src = v; i.alt = 'Gönderdiğin fotoğraf'; $('#sohbet').append(i); const soz = $('#yazi').value.trim(); $('#yazi').value = ''; canli.resim(v.split(',')[1], true); gonder(soz || 'Bu fotoğrafta ne olduğunu kısaca söyle. Ödev ya da soruysa adım adım çöz.');
+    const v = t.toDataURL('image/jpeg', .85), i = new Image(); i.src = v; i.alt = 'Gönderdiğin fotoğraf'; $('#sohbet').append(i); const soz = $('#yazi').value.trim(); $('#yazi').value = ''; const m = soz || 'Bu fotoğrafta ne olduğunu kısaca söyle. Ödev ya da soruysa adım adım çöz.'; satir('sen', m); sonIstek = ''; altyazi(''); gelis(); canli.resimli(v.split(',')[1], m);
   } catch { bilgi('Bu fotoğraf açılamadı.'); }
 };
 
