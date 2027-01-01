@@ -46,6 +46,7 @@ class Canli {
     if (this.bagli && this.ws.readyState === 1) this.ws.send(JSON.stringify(v)); else if (beklet) { this.sira.push(v); if (this.sira.length > 12) this.sira.shift(); this.baglan(); }
   }
   yaz(metin) { this.son = Date.now(); this.sustu = false; this.sus(); this.yolla({ realtimeInput: { text: metin } }); if (this.bagli) this.hal('dusunuyor'); }
+  resimli(b64, metin) { this.son = Date.now(); this.sustu = false; this.sus(); this.yolla({ clientContent: { turns: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: b64 } }, { text: metin }] }], turnComplete: true } }); if (this.bagli) this.hal('dusunuyor'); }
   resim(b64, beklet = false) { this.yolla({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } }, beklet); }
 
   geldi(m, acildi) {
