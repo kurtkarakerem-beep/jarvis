@@ -163,7 +163,8 @@ Düğme ve başlıklar kısa kalsın, Türkçesinden belirgin uzun olmasın. Jar
 metinler: {rows}"""
 SCHEMA = {"type": "object", "required": ["ceviri"], "properties": {"ceviri": {"type": "array", "items": {"type": "string"}}}}
 MONTHS = "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık".split()
-DATE = re.compile(rf"(\d{{1,2}}) ({'|'.join(MONTHS)})(?: (\d{{4}}))?,? ?(Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar)?")
+WEEK = ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
+DATE = re.compile(rf"(\d{{1,2}}) ({'|'.join(MONTHS)})(?: (\d{{4}}))?,? ?({'|'.join(sorted(WEEK, key=len, reverse=True))})?")
 HOLE = re.compile(r"\{(\d+)\}")
 
 now = "tr"
@@ -286,10 +287,10 @@ def _fill(shape, values):
 def _date(m) -> str:
     """"31 Aralık Perşembe": tarih Gemini'ye sorulmaz, bilgisayarın kendi takviminden yazılır."""
     from PyQt6.QtCore import QDate, QLocale
-    day = QDate(int(m[3] or time.localtime().tm_year), MONTHS.index(m[2]) + 1, int(m[1]))
+    day = QDate(int(m[3] or 2024), MONTHS.index(m[2]) + 1, int(m[1]))
     here = QLocale(now.replace("-", "_"))
     here = here if here.language() != QLocale.Language.C else QLocale("en")
-    return here.toString(day, "d MMMM" + (" yyyy" if m[3] else "") + (", dddd" if m[4] else ""))
+    return here.toString(day, "d MMMM" + (" yyyy" if m[3] else "")) + (", " + here.toString(QDate(2024, 1, WEEK.index(m[4]) + 1), "dddd") if m[4] else "")      # gün adı yazıdan gelir: yılsız tarihte yıl tahmin edilmez; 1 Ocak 2024 Pazartesi
 
 
 def tr(text):

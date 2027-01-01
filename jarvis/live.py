@@ -178,9 +178,8 @@ class LiveVoice:
         self.on["on_state"]("dusunuyor")
 
         async def send():
-            await session.send_realtime_input(video=types.Blob(data=data, mime_type="image/jpeg"))
-            await asyncio.sleep(0.4)
-            await session.send_realtime_input(text=text)
+            # tek mesajda gider: ayrı gidince Gemini resmi çoğu zaman görmüyor (ölçüldü)
+            await session.send_client_content(turns=types.Content(role="user", parts=[types.Part.from_bytes(data=data, mime_type="image/jpeg"), types.Part(text=text)]), turn_complete=True)
         asyncio.run_coroutine_threadsafe(send(), loop)
         return True
 
