@@ -498,7 +498,7 @@ bilgisayarda kalır. Siteler her zaman Chrome'da açılır, Edge hiç kullanılm
 
 1. GitHub'da bir depo aç, adını `jarvis/about.py` içindeki `REPO` satırına yaz (`hesap/depo`).
 2. Her yeni sürümde aynı dosyadaki `VERSION` sayısını büyüt, `python yayin.py` çalıştır. Paketin içinde anahtar ya da kişisel bilgi kalıbı görürse durur.
-3. GitHub'da **Releases > Draft a new release**: etiket `v` ve sürüm (örneğin `v1.0.5`), dosyalar `yayin/jarvis-1.0.5.zip`, `yayin/jarvis-telefon.apk` ve `yayin/jarvis-bilgisayar.zip`. `docs` klasörü kurulum sayfasıdır, o da yüklenmeli. Herkesteki Jarvis bunu görür ve güncelleme bildirimi çıkarır. Telefon uygulaması aynı sürümle `jarvis.android.derle` ile derlenmiş olmalı.
+3. GitHub'da **Releases > Draft a new release**: etiket `v` ve sürüm (örneğin `v1.0.6`), dosyalar `yayin/jarvis-1.0.6.zip`, `yayin/jarvis-telefon.apk` ve `yayin/jarvis-bilgisayar.zip`. `docs` klasörü kurulum sayfasıdır, o da yüklenmeli. Herkesteki Jarvis bunu görür ve güncelleme bildirimi çıkarır. Telefon uygulaması aynı sürümle `jarvis.android.derle` ile derlenmiş olmalı.
 
 ## Lisans
 

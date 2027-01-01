@@ -19,7 +19,7 @@ Windows 10 ve 11. Zip'i ayıkla, `BASLAT` dosyasına çift tıkla. Ayrıntısı 
 ---
 
 **Geliştiriciler:** Kerem Kurtkara ve Bora Çarkçı. Kod Claude Code ile yazıldı.
-**Sürüm:** 1.0.5, 31.12.2026
+**Sürüm:** 1.0.6, 01.01.2027
 
 ## Neler yapar
 
